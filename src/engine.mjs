@@ -79,7 +79,7 @@ export function summary(g) {
 }
 
 /** Skrót wyniku z Robloksa do list i alertów. */
-const short = rb => rb ? { status: rb.status, copies: rb.copies, name: rival(rb)?.name ?? "", playing: rival(rb)?.playing ?? 0 } : null;
+const short = rb => rb ? { status: rb.status, name: rival(rb)?.name ?? "", playing: rival(rb)?.playing ?? 0 } : null;
 const TITLES = ["", "Wczesny sygnał", "Wybija się", "Eksplozja"];
 async function raiseAlerts(now, quiet) {
   const due = [];
@@ -242,6 +242,6 @@ export async function details(id) {
   const g = db.games[id];
   if (!g) return null;
   if (!g.soon && g.n >= 1 && Date.now() - (g.dayAt ?? 0) > 3 * HOUR) { try { g.daily = await daily(id); g.dayAt = Date.now(); g.usual = usual(g.daily, Date.now()); } catch (error) { log("Wykres", error); } }
-  return { ...brief(g), by: g.by, desc: clean(g.desc), pl: g.pl, ai: g.ai ?? null, roblox: g.rb ? { at: g.rb.at, status: g.rb.status, list: g.rb.list, copies: g.rb.copies, q: g.rb.q } : null, allTags: tagList(g), peak: g.peak ?? null, h: g.h.map(([time, count]) => [time, count]), daily: g.daily ?? [], alerts: db.alerts.filter(item => item.game === id).slice(0, 10) };
+  return { ...brief(g), by: g.by, desc: clean(g.desc), pl: g.pl, ai: g.ai ?? null, roblox: g.rb ? { at: g.rb.at, status: g.rb.status, list: g.rb.list, q: g.rb.q } : null, allTags: tagList(g), peak: g.peak ?? null, h: g.h.map(([time, count]) => [time, count]), daily: g.daily ?? [], alerts: db.alerts.filter(item => item.game === id).slice(0, 10) };
 }
 export const starters = () => list().filter(g => g.level && !g.parent && !(g.soon || g.rel > Date.now())).sort((a, b) => b.mom - a.mom).slice(0, 5);

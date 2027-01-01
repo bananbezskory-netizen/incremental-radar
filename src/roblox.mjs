@@ -11,7 +11,7 @@ const DAY = 86400_000, session = randomUUID();
 const limit = { until: 0, next: {}, refused: 0, asked: 0, why: {} };
 export const start = ms => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {}, note: "" });
 export const report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")} (${limit.note})` : ""}`;
-export const over = () => Date.now() > limit.until || limit.refused >= 30;
+export const over = () => Date.now() > limit.until || limit.refused >= 40;
 const GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250, charts: 600 };
 async function ask(kind, url) {
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -23,6 +23,8 @@ async function ask(kind, url) {
     let status = "brak odpowiedzi", wait = 2;
     try {
       const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (incremental-radar)" }, signal: AbortSignal.timeout(12_000) });
+      // Serwerom Roblox pozwala na jedno wyszukiwanie co kilka sekund, domowym łączom na kilka na sekundę. Tempo biorę z odpowiedzi.
+      if (kind === "search" && /^1,/.test(response.headers.get("x-ratelimit-limit") ?? "")) GAP.search = 5200;
       if (response.ok) { limit.refused = 0; return await response.json(); }
       status = `${kind} ${response.status}`;
       wait = Number(response.headers.get("retry-after") || response.headers.get("x-ratelimit-reset")) || 5;
@@ -147,21 +149,24 @@ export function verdict(found) {
 }
 /** Gra, którą warto wymienić z nazwy: przy „zajete” ten sam pomysł, poza tym po prostu największa. */
 export const rival = rb => { const pool = rb?.status === "zajete" ? rb.list.filter(item => item.near === 2) : rb?.list ?? []; return [...pool].sort((a, b) => b.playing - a.playing)[0] ?? null; };
-/** Sprawdza pomysł. Poprzedni wynik daje datę pierwszego zauważenia i historię graczy. */
-export async function check(name, text, before = null, now = Date.now()) {
-  const idea = essence(name, text), asked = phrases(name, idea), seen = new Map();
+/**
+ * Sprawdza pomysł. Zwykle pyta o jedną frazę (za każdym razem inną) i dokłada znalezione gry do poprzednich, a przy nowym alercie o wszystkie naraz.
+ * Gracze i wizyty znanych już gier odświeżają się zawsze.
+ */
+export async function check(name, text, before = null, now = Date.now(), thorough = false) {
+  const idea = essence(name, text), asked = phrases(name, idea), turn = before?.turn ?? 0, seen = new Map();
   let answers = 0;
-  for (const phrase of asked) try { for (const item of await search(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item); answers++; } catch { if (over()) break; }
-  if (!answers) return before;
+  for (const phrase of thorough ? asked : [asked[turn % asked.length]]) try { for (const item of await search(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item); answers++; } catch { if (over()) break; }
+  if (!answers && !before) return null;
   for (const item of charts.list) if (!seen.has(item.universeId)) seen.set(item.universeId, item);
-  const first = [...seen.values()].map(item => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some(word => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 45);
-  const real = await facts(first.map(({ item }) => item.universeId)).catch(() => new Map());
-  const found = first.map(({ item }) => { const more = real.get(item.universeId); return { id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: more?.playing ?? item.playerCount ?? 0, visits: more?.visits ?? null, created: Date.parse(more?.created) || 0, near: alike(idea, item.name, more?.description ?? item.description) }; })
-    .filter(item => item.near).sort((a, b) => b.near - a.near || b.playing - a.playing || (b.visits ?? 0) - (a.visits ?? 0));
-  const list = [...found.filter(item => item.near === 2).slice(0, 6), ...found.filter(item => item.near === 1).slice(0, 4)], old = new Map((before?.list ?? []).map(item => [item.id, item]));
-  for (const item of list) item.img = old.get(item.id)?.img;
+  const first = [...seen.values()].map(item => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some(word => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 40);
+  const old = new Map((before?.list ?? []).map(item => [item.id, item])), ids = [...new Set([...first.map(({ item }) => item.universeId), ...old.keys()])], real = await facts(ids).catch(() => new Map());
+  const found = ids.map(id => {
+    const more = real.get(id), item = seen.get(id), was = old.get(id), title = (more?.name ?? item?.name ?? was?.name ?? "").trim();
+    return { id, place: more?.rootPlaceId ?? item?.rootPlaceId ?? was?.place, name: title, playing: more?.playing ?? item?.playerCount ?? was?.playing ?? 0, visits: more?.visits ?? was?.visits ?? null, created: Date.parse(more?.created) || was?.created || 0, near: more || item ? alike(idea, title, more?.description ?? item?.description) : was.near, img: was?.img };
+  }).filter(item => item.near).sort((a, b) => b.near - a.near || b.playing - a.playing || (b.visits ?? 0) - (a.visits ?? 0));
+  const list = [...found.filter(item => item.near === 2).slice(0, 7), ...found.filter(item => item.near === 1).slice(0, 5)];
   await icons(list);
-  const top = list.find(item => item.near === 2)?.playing ?? 0;
-  return { at: now, status: verdict(list), list, copies: found.filter(item => item.near === 2).length, q: asked[0], h: [...(before?.h ?? []).filter(([time]) => now - time < 30 * DAY), [now, top]].slice(-250), known: [...new Set([...(before?.known ?? []), ...found.filter(item => item.near === 2).map(item => item.id)])].slice(-200) };
+  return { at: answers ? now : before.at, turn: thorough ? asked.length : turn + (answers ? 1 : 0), status: verdict(list), list, q: asked[0], known: [...new Set([...(before?.known ?? []), ...found.filter(item => item.near === 2).map(item => item.id)])].slice(-200) };
 }
 export const checkMany = (jobs, width = 3) => each(jobs, width, job => job());
