@@ -9,10 +9,10 @@ const DAY = 86400_000, session = randomUUID();
 
 /** Roblox ogranicza liczbę pytań na minutę. Mam na to osobny, krótki limit czasu, żeby nigdy nie wstrzymać alertów ze Steama. Reszta poczeka na następne sprawdzenie. */
 const limit = { until: 0, next: {}, refused: 0, asked: 0, why: {} };
-export const start = ms => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {} });
-export const report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")}` : ""}`;
-export const over = () => Date.now() > limit.until || limit.refused >= 12;
-const GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250 };
+export const start = ms => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {}, note: "" });
+export const report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")} (${limit.note})` : ""}`;
+export const over = () => Date.now() > limit.until || limit.refused >= 30;
+const GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250, charts: 600 };
 async function ask(kind, url) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (over()) throw new Error("koniec czasu na Roblox");
@@ -26,6 +26,7 @@ async function ask(kind, url) {
       if (response.ok) { limit.refused = 0; return await response.json(); }
       status = `${kind} ${response.status}`;
       wait = Number(response.headers.get("retry-after") || response.headers.get("x-ratelimit-reset")) || 5;
+      limit.note ||= `${status}: limit ${response.headers.get("x-ratelimit-limit")}, reset ${response.headers.get("x-ratelimit-reset")}, retry ${response.headers.get("retry-after")}, ${(await response.text()).slice(0, 120)}`;
       if (response.status < 429) { limit.why[status] = (limit.why[status] ?? 0) + 1; limit.refused++; throw new Error(status); }
     } catch (error) { if (error.message === status) throw error; status = `${kind} ${error.name}`; }
     limit.why[status] = (limit.why[status] ?? 0) + 1;
@@ -130,6 +131,15 @@ export async function icons(list) {
     for (const picture of answer?.data ?? []) for (const item of need) if (item.id === picture.targetId && picture.imageUrl) item.img = picture.imageUrl;
   }
 }
+/** Listy przebojów Robloksa. Łapią udane kopie, nawet gdy wyszukiwarka nie odpowie, i pokazują, co tam teraz rośnie. */
+export const charts = { list: [], rising: [], at: 0 };
+export async function readCharts() {
+  const answer = await ask("charts", `${SEARCH}/explore-api/v1/get-sorts?sessionId=${session}&device=all&country=all`), all = new Map();
+  for (const sort of answer.sorts ?? []) for (const item of sort.games ?? []) if (item.universeId && !item.isSponsored) all.set(item.universeId, { ...item, description: item.description ?? "" });
+  if (all.size < 50) throw new Error("puste listy");
+  Object.assign(charts, { list: [...all.values()], rising: (answer.sorts.find(sort => sort.sortId === "up-and-coming")?.games ?? []).filter(item => !item.isSponsored).slice(0, 20).map(item => ({ id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: item.playerCount ?? 0 })), at: Date.now() });
+  await icons(charts.rising);
+}
 /** wolne: nikt w nic takiego nie gra. start: są próby, ale bez większej publiczności. uwaga: podobna gra ma już tłum. zajete: ten sam pomysł ma co najmniej 300 graczy. */
 export function verdict(found) {
   const same = Math.max(-1, ...found.filter(item => item.near === 2).map(item => item.playing)), similar = Math.max(0, ...found.filter(item => item.near === 1).map(item => item.playing));
@@ -143,6 +153,7 @@ export async function check(name, text, before = null, now = Date.now()) {
   let answers = 0;
   for (const phrase of asked) try { for (const item of await search(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item); answers++; } catch { if (over()) break; }
   if (!answers) return before;
+  for (const item of charts.list) if (!seen.has(item.universeId)) seen.set(item.universeId, item);
   const first = [...seen.values()].map(item => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some(word => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 45);
   const real = await facts(first.map(({ item }) => item.universeId)).catch(() => new Map());
   const found = first.map(({ item }) => { const more = real.get(item.universeId); return { id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: more?.playing ?? item.playerCount ?? 0, visits: more?.visits ?? null, created: Date.parse(more?.created) || 0, near: alike(idea, item.name, more?.description ?? item.description) }; })

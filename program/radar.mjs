@@ -7803,10 +7803,10 @@ var PICTURES = process.env.IR_RB_PICTURES || "https://thumbnails.roblox.com";
 var DAY = 864e5;
 var session = randomUUID();
 var limit = { until: 0, next: {}, refused: 0, asked: 0, why: {} };
-var start = (ms) => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {} });
-var report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")}` : ""}`;
-var over = () => Date.now() > limit.until || limit.refused >= 12;
-var GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250 };
+var start = (ms) => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {}, note: "" });
+var report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")} (${limit.note})` : ""}`;
+var over = () => Date.now() > limit.until || limit.refused >= 30;
+var GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250, charts: 600 };
 async function ask2(kind, url) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (over()) throw new Error("koniec czasu na Roblox");
@@ -7823,6 +7823,7 @@ async function ask2(kind, url) {
       }
       status = `${kind} ${response.status}`;
       wait = Number(response.headers.get("retry-after") || response.headers.get("x-ratelimit-reset")) || 5;
+      limit.note ||= `${status}: limit ${response.headers.get("x-ratelimit-limit")}, reset ${response.headers.get("x-ratelimit-reset")}, retry ${response.headers.get("retry-after")}, ${(await response.text()).slice(0, 120)}`;
       if (response.status < 429) {
         limit.why[status] = (limit.why[status] ?? 0) + 1;
         limit.refused++;
@@ -7993,6 +7994,14 @@ async function icons(list2) {
     for (const picture of answer?.data ?? []) for (const item of need) if (item.id === picture.targetId && picture.imageUrl) item.img = picture.imageUrl;
   }
 }
+var charts = { list: [], rising: [], at: 0 };
+async function readCharts() {
+  const answer = await ask2("charts", `${SEARCH}/explore-api/v1/get-sorts?sessionId=${session}&device=all&country=all`), all = /* @__PURE__ */ new Map();
+  for (const sort of answer.sorts ?? []) for (const item of sort.games ?? []) if (item.universeId && !item.isSponsored) all.set(item.universeId, { ...item, description: item.description ?? "" });
+  if (all.size < 50) throw new Error("puste listy");
+  Object.assign(charts, { list: [...all.values()], rising: (answer.sorts.find((sort) => sort.sortId === "up-and-coming")?.games ?? []).filter((item) => !item.isSponsored).slice(0, 20).map((item) => ({ id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: item.playerCount ?? 0 })), at: Date.now() });
+  await icons(charts.rising);
+}
 function verdict(found) {
   const same = Math.max(-1, ...found.filter((item) => item.near === 2).map((item) => item.playing)), similar = Math.max(0, ...found.filter((item) => item.near === 1).map((item) => item.playing));
   return same >= 300 ? "zajete" : similar >= 500 ? "uwaga" : same >= 0 || similar >= 30 ? "start" : "wolne";
@@ -8011,6 +8020,7 @@ async function check(name, text, before = null, now = Date.now()) {
     if (over()) break;
   }
   if (!answers) return before;
+  for (const item of charts.list) if (!seen.has(item.universeId)) seen.set(item.universeId, item);
   const first = [...seen.values()].map((item) => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some((word) => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 45);
   const real = await facts(first.map(({ item }) => item.universeId)).catch(() => /* @__PURE__ */ new Map());
   const found = first.map(({ item }) => {
@@ -8164,8 +8174,9 @@ async function scout(games, outside2, out, now, quick) {
       own.rb = await check(item.name, item.desc, own.rb, now) ?? own.rb;
     });
   }
-  if (!jobs.length) return;
   start(quick ? 45e3 : 11e4);
+  if (!quick || !charts.list.length) await readCharts().catch((error) => log("Listy Robloksa:", error));
+  if (!jobs.length) return;
   let done = 0;
   await checkMany(jobs.map((job) => async () => {
     if (!over()) {
@@ -8371,6 +8382,7 @@ async function run(quick = false) {
       tidy(now);
     }
     await scout(list(), outside.list, db.out, now, quick);
+    if (charts.rising.length) db.rising = charts.rising;
     await raiseAlerts(now, start2);
     db.started ||= now;
     if (!quick) db.at = scan.at = now;
@@ -8452,6 +8464,7 @@ function overview() {
   const chances = all.filter((g) => g.fit >= 55 && g.rb && lively(g, now)).sort((a, b) => order[a.rb.status] - order[b.rb.status] || chance(b) - chance(a)).slice(0, 60);
   return {
     chances: chances.map(brief),
+    rising: db.rising ?? [],
     now,
     scan: { ...scan },
     started: db.started,

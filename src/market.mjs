@@ -1,7 +1,7 @@
 /** Porównanie ze sklepem Robloksa: które pomysły są wolne i czy ktoś nie zaczyna robić tego, czego pilnuje właściciel. */
 import { lively } from "./engine.mjs";
 import { notify } from "./push.mjs";
-import { check, checkMany, fit, over, report, rival, start } from "./roblox.mjs";
+import { charts, check, checkMany, fit, over, readCharts, report, rival, start } from "./roblox.mjs";
 import { gamers } from "./rules.mjs";
 import { settings } from "./settings.mjs";
 import { log } from "./store.mjs";
@@ -35,8 +35,9 @@ export async function scout(games, outside, out, now, quick) {
     const own = Object.assign(out[item.key], fit({ name: item.name, desc: item.desc }, {}));
     if (own.fit >= 44 && (!own.rb || now - own.rb.at > 6 * HOUR)) jobs.push(async () => { own.rb = await check(item.name, item.desc, own.rb, now) ?? own.rb; });
   }
-  if (!jobs.length) return;
   start(quick ? 45_000 : 110_000);
+  if (!quick || !charts.list.length) await readCharts().catch(error => log("Listy Robloksa:", error));
+  if (!jobs.length) return;
   let done = 0;
   await checkMany(jobs.map(job => async () => { if (!over()) { await job(); done++; } }));
   log(`Roblox: ${done} z ${jobs.length} pomysłów w ${Math.round((Date.now() - begun) / 1000)} s, ${report()}.`);

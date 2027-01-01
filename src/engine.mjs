@@ -3,7 +3,7 @@ import { describe } from "./ai.mjs";
 import { outside, readOutside } from "./outside.mjs";
 import { notify } from "./push.mjs";
 import { scout, shout } from "./market.mjs";
-import { fit, learn, rival } from "./roblox.mjs";
+import { charts, fit, learn, rival } from "./roblox.mjs";
 import { LEVELS, judge, momentum, plural, since, themes, usual } from "./rules.mjs";
 import { cards, daily, each, english, fresh, net, players, search, tagNames } from "./steam.mjs";
 import { gemini, settings } from "./settings.mjs";
@@ -178,6 +178,7 @@ export async function run(quick = false) {
     }
     if (!quick) { scan.step = "Zaglądam poza Steam"; await checkOutside(now).catch(error => log("Poza Steamem", error)); tidy(now); }
     await scout(list(), outside.list, db.out, now, quick);
+    if (charts.rising.length) db.rising = charts.rising;
     await raiseAlerts(now, start);
     db.started ||= now;
     if (!quick) db.at = scan.at = now;
@@ -230,7 +231,7 @@ export function overview() {
   const order = { wolne: 0, start: 0, uwaga: 1, zajete: 2 }, chance = g => (g.fit / 100) ** 2 * Math.sqrt((g.mom ?? 0) + 15) * (g.rb.status === "wolne" ? 1.15 : 1);
   const chances = all.filter(g => g.fit >= 55 && g.rb && lively(g, now)).sort((a, b) => order[a.rb.status] - order[b.rb.status] || chance(b) - chance(a)).slice(0, 60);
   return {
-    chances: chances.map(brief), now, scan: { ...scan }, started: db.started, hot: hot.slice(0, 60).map(brief), upcoming: upcoming.slice(0, 40).map(brief),
+    chances: chances.map(brief), rising: db.rising ?? [], now, scan: { ...scan }, started: db.started, hot: hot.slice(0, 60).map(brief), upcoming: upcoming.slice(0, 40).map(brief),
     steady: all.filter(g => !out(g) && !ids.has(g.id) && g.players >= 300 && now - g.rel < 120 * DAY).sort((a, b) => b.players - a.players).slice(0, 25).map(brief),
     themes: themes([...strong, ...upcoming.filter(g => g.level)], base, db.tags), pool: base.length,
     outside: outside.list.filter(item => !item.steam).slice(0, 26).map(item => ({ ...item, fit: db.out[item.key]?.fit ?? null, rb: short(db.out[item.key]?.rb) })), outsideNote: outside.itch ? "itch.io nie wpuszcza serwerów, więc tych gier tu nie ma." : "",
