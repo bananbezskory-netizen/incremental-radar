@@ -1,0 +1,71 @@
+name: Radar
+
+on:
+  schedule:
+    # Co 15 minut, z dala od pełnych godzin, bo wtedy GitHub ma największy ruch.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+# Zawsze działa tylko jedno sprawdzenie naraz.
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+permissions:
+  contents: write      # zapis danych w gałęzi „dane”
+  pages: write         # publikacja strony
+  id-token: write
+  actions: write       # podtrzymanie harmonogramu, patrz ostatni krok
+
+jobs:
+  sprawdz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Wczytaj dane z poprzedniego sprawdzenia
+        run: |
+          if git fetch --depth 1 origin dane 2>/dev/null; then git worktree add --detach dane FETCH_HEAD; else mkdir -p dane; fi
+          rm -f dane/.git && ls -la dane
+
+      - name: Sprawdź Steama
+        env:
+          RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node program/radar.mjs sprawdz
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: strona
+
+      - name: Opublikuj stronę
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        timeout-minutes: 4
+
+      - name: Wyślij powiadomienia
+        env:
+          RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
+        run: node program/radar.mjs wyslij
+
+      - name: Zapisz dane
+        if: always()
+        run: |
+          # Gałąź „dane” ma zawsze jeden zapis, więc repozytorium nie puchnie.
+          [ -s dane/gry.json ] || exit 0
+          cd dane && rm -rf .git && git init -q -b dane && git add -A
+          git -c user.name="Incremental Radar" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Dane z $(TZ=Europe/Warsaw date '+%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dane && exit 0; sleep 5; done; exit 1
+
+      - name: Podtrzymaj harmonogram
+        # GitHub wyłącza harmonogram po 60 dniach bez zmian w repozytorium. Ponowne włączenie liczy ten czas od nowa.
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/radar.yml/enable"

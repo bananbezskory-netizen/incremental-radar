@@ -1,0 +1,9 @@
+{
+  "name": "incremental-radar",
+  "private": true,
+  "type": "module",
+  "description": "Gry incremental ze Steama, które właśnie zaczynają się wybijać",
+  "scripts": { "build": "esbuild src/radar.mjs --bundle --platform=node --format=esm --target=node20 --charset=utf8 --outfile=program/radar.mjs --banner:js=\"import { createRequire as __r } from 'node:module'; const require = __r(import.meta.url);\"" },
+  "dependencies": { "web-push": "^4.0.0" },
+  "devDependencies": { "esbuild": "*" }
+}

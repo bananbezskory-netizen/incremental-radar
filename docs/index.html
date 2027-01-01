@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="incremental-radar" content="1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Incremental Radar</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://ntfy.sh; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#20263A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#EDF0F7" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Incremental">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+@font-face{font-family:Anybody;src:url(fonts/anybody-latin-wdth-normal.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Anybody;src:url(fonts/anybody-latin-ext-wdth-normal.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-2BA,U+1E00-1EFF}
+@font-face{font-family:Instrument;src:url(fonts/instrument-sans-latin-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Instrument;src:url(fonts/instrument-sans-latin-ext-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-2BA,U+1E00-1EFF}
+:root{color-scheme:light dark;--ground:#EDF0F7;--lift:#fff;--line:#CDD5E6;--ink:#1B2136;--soft:#525D7D;--old:#A9B4CF;--l1:#B87800;--l2:#D9481F;--l3:#C01F63;--press:#DDE3F0;--on:#fff;--edge:18px}
+@media (prefers-color-scheme:dark){:root{--ground:#20263A;--lift:#2A3149;--line:#3D4666;--ink:#F4F2EA;--soft:#B3BCD6;--old:#64709A;--l1:#FFC94A;--l2:#FF7A59;--l3:#FF6FA3;--press:#343C58;--on:#20263A}}
+*{box-sizing:border-box;margin:0}
+html{background:var(--ground);-webkit-text-size-adjust:100%}
+body{font:400 16px/1.45 Instrument,system-ui,sans-serif;color:var(--ink);padding:calc(env(safe-area-inset-top) + 14px) 0 calc(env(safe-area-inset-bottom) + 84px);max-width:760px;margin:0 auto;overflow-wrap:break-word}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--l1);outline-offset:2px;border-radius:4px}
+.hide{display:none!important}
+.pad{padding-inline:var(--edge)}
+.status{display:flex;justify-content:space-between;gap:12px;align-items:center;color:var(--soft);font-size:14px;min-height:36px}
+.status button{background:none;border:0;text-decoration:underline;text-underline-offset:3px;padding:8px 0;color:var(--ink);white-space:nowrap}
+h1{font:760 clamp(34px,10.5vw,54px)/.98 Anybody,sans-serif;font-stretch:82%;letter-spacing:-.01em;margin:10px 0 8px;text-wrap:balance}
+.lead{color:var(--soft);max-width:56ch}
+h2{font:700 23px/1.1 Anybody,sans-serif;font-stretch:88%;margin:38px 0 6px}
+h3{font:700 19px/1.15 Anybody,sans-serif;font-stretch:84%}
+.note{color:var(--soft);font-size:14.5px;max-width:60ch}
+.bar{margin:12px var(--edge) 22px;padding:14px 16px;background:var(--lift);border-left:5px solid var(--l1);display:grid;gap:10px;font-size:15px}
+.bar.bad{border-color:var(--l2)}
+.do{background:var(--ink);color:var(--ground);border:0;padding:12px 18px;min-height:46px;font-weight:600;border-radius:6px;justify-self:start;text-decoration:none;display:inline-flex;align-items:center}
+.do.plain{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.do[disabled]{opacity:.55}
+.lv1{--c:var(--l1)}.lv2{--c:var(--l2)}.lv3{--c:var(--l3)}.lv0{--c:var(--old)}
+.level{font-weight:650;font-size:14.5px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.level::before{content:"";width:11px;height:11px;background:var(--c);border-radius:2px;flex:none}
+
+/* gra w ruchu: obraz, liczba graczy i stos recenzji */
+.game{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:18px var(--edge) 20px}
+.game:active{background:var(--press)}
+.game.first{border-top:0;padding-top:16px}
+.art{display:block;width:100%;aspect-ratio:460/215;object-fit:cover;background:var(--lift)}
+.game.first .art{width:calc(100% + 2*var(--edge));margin:0 calc(-1*var(--edge)) 14px;max-width:none}
+.row{display:grid;grid-template-columns:148px 1fr;gap:14px;align-items:start}
+.name{font:700 20px/1.12 Anybody,sans-serif;font-stretch:84%;margin-bottom:5px;text-wrap:balance}
+.first .name{font-size:29px}
+.play{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin:13px 0 3px;color:var(--soft);font-size:15px}
+.play b{word-spacing:-.18em;font:800 31px/1 Anybody,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.grew{color:var(--ink);font-weight:650}
+.pile{display:block;width:100%;max-width:520px;height:auto;margin:8px 0 7px}
+.pile .a{fill:var(--old)}.pile .b{fill:var(--c)}
+.why{font-size:15px;color:var(--ink)}
+.text{color:var(--soft);font-size:15px;margin-top:7px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+/* spokojniejsze listy */
+.line{display:grid;grid-template-columns:104px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px var(--edge);text-decoration:none}
+.line:active{background:var(--press)}
+.line .art{aspect-ratio:460/215}
+.line strong{font-weight:620;display:block;line-height:1.22}
+.line small{font-size:14px;color:var(--soft);display:block;margin-top:2px}
+.line .num{text-align:right;font:700 18px/1.1 Anybody,sans-serif;font-stretch:80%;font-variant-numeric:tabular-nums}
+.line .num small{font:400 13px/1.2 Instrument,sans-serif}
+.line.wide{grid-template-columns:104px 1fr;align-items:start}
+.line.wide .text{margin-top:5px;font-size:14.5px}
+
+/* motywy */
+.theme{border-top:1px solid var(--line);padding:16px var(--edge) 18px}
+.theme p{color:var(--soft);font-size:15px;margin:4px 0 9px}
+.meter{height:12px;background:var(--lift);position:relative;max-width:520px;border-radius:2px}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--l1);border-radius:2px 4px 4px 2px}
+.meter u{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink);box-shadow:0 0 0 2px var(--ground)}
+.strip{display:flex;align-items:flex-start;gap:8px;overflow-x:auto;margin:13px calc(-1*var(--edge)) 0;padding:0 var(--edge) 4px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip button{flex:none;width:136px;background:none;border:0;padding:0;text-align:left;font-size:13.5px;line-height:1.25}
+.strip .art{margin-bottom:5px}
+
+/* karta gry */
+.back{background:none;border:0;padding:10px 0;text-decoration:underline;text-underline-offset:3px;min-height:44px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:16px 18px;margin:20px 0 6px}
+.facts div{border-top:3px solid var(--line);padding-top:8px}
+.facts b{display:block;font:750 25px/1.05 Anybody,sans-serif;font-stretch:84%;font-variant-numeric:tabular-nums}
+.facts span{color:var(--soft);font-size:14px}
+.body{margin-top:8px;max-width:62ch}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
+.chart{position:relative;margin-top:12px;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{fill:var(--soft);font:400 12px Instrument,sans-serif}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--ink);color:var(--ground);padding:5px 9px;font-size:13.5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+details{margin-top:10px;font-size:14.5px}summary{cursor:pointer;color:var(--soft);padding:8px 0}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:4px 18px 4px 0;text-align:left;border-bottom:1px solid var(--line);font-weight:400}th{color:var(--soft)}
+
+/* alerty */
+.when{color:var(--soft);font-size:14px;margin-bottom:3px}
+.day{font:700 17px/1 Anybody,sans-serif;font-stretch:86%;padding:24px var(--edge) 10px}
+
+/* ustawienia */
+.set{display:flex;justify-content:space-between;gap:18px;align-items:center;border-top:1px solid var(--line);padding:15px 0;min-height:60px}
+.set div{max-width:46ch}.set small{display:block;color:var(--soft);font-size:14.5px;margin-top:2px}
+.set select,.field{background:var(--lift);border:1.5px solid var(--line);border-radius:6px;padding:11px 12px;min-height:46px;font-size:16px}
+.field{width:100%}
+.switch{appearance:none;width:52px;height:32px;border-radius:16px;background:var(--old);position:relative;flex:none;cursor:pointer;transition:background .15s}
+.switch::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:transform .15s}
+.switch:checked{background:var(--l2)}.switch:checked::after{transform:translateX(20px)}
+.stack{display:grid;gap:10px;margin-top:12px}
+code{font:600 15px Instrument,sans-serif;background:var(--lift);padding:3px 7px;border-radius:4px;user-select:all;overflow-wrap:anywhere}
+
+nav{position:fixed;inset:auto 0 0;background:var(--lift);border-top:1px solid var(--line);padding:0 6px env(safe-area-inset-bottom);z-index:5}
+nav div{display:grid;grid-template-columns:repeat(5,1fr);max-width:760px;margin:0 auto}
+nav button{background:none;border:0;min-height:58px;font-size:12.5px;font-weight:550;color:var(--soft);display:grid;justify-items:center;align-content:center;gap:5px;padding:4px 0}
+nav svg{width:24px;height:20px;fill:currentColor}
+nav button[aria-current]{color:var(--ink)}nav button[aria-current] svg{fill:var(--l2)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 74px);transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:12px 16px;border-radius:6px;font-size:15px;max-width:calc(100vw - 32px);width:max-content;z-index:9}
+.load{padding:28px var(--edge);color:var(--soft)}
+@media (min-width:700px){.row{grid-template-columns:250px 1fr}.game.first .art{width:100%;margin-inline:0}}
+@media (max-width:359px){.row{grid-template-columns:112px 1fr}.line{grid-template-columns:84px 1fr auto}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="main"><p class="load">Wczytuję gry…</p></main>
+<nav aria-label="Widoki"><div id="nav"></div></nav>
+<div id="toast" class="toast hide" role="status"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), SVG = "http://www.w3.org/2000/svg";
+/** Buduje element. Tekst zawsze trafia jako tekst, więc nazwy i opisy ze Steama nie wykonają kodu. */
+function el(tag, props = {}, ...kids) {
+  const [name, ...classes] = tag.split("."), node = document.createElement(name || "div");
+  if (classes.length) node.className = classes.join(" ");
+  for (const [key, value] of Object.entries(props)) if (value !== undefined && value !== null && value !== false) key.startsWith("on") ? node.addEventListener(key.slice(2), value) : key === "style" ? node.style.cssText = value : node.setAttribute(key, value === true ? "" : value);
+  node.append(...kids.flat().filter(kid => kid !== null && kid !== undefined && kid !== false && kid !== ""));
+  return node;
+}
+const shape = (tag, props, ...kids) => { const node = document.createElementNS(SVG, tag); for (const [key, value] of Object.entries(props)) node.setAttribute(key, value); node.append(...kids); return node; };
+const memory = { get: name => { try { return localStorage.getItem(name); } catch { return null; } }, set: (name, value) => { try { localStorage.setItem(name, value); } catch { /* pełna albo wyłączona pamięć */ } }, drop: name => { try { localStorage.removeItem(name); } catch { /* j.w. */ } } };
+const num = n => Math.round(n).toLocaleString("pl-PL").replace(/^(\d)(\d{3})$/, "$1\u00a0$2");
+const plural = (n, one, few, many) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? few : many;
+const time = t => new Date(t).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+const date = t => new Date(t).toLocaleDateString("pl-PL", { day: "numeric", month: "long", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+const midnight = t => new Date(t).setHours(0, 0, 0, 0);
+function dayName(t) { const days = Math.round((midnight(Date.now()) - midnight(t)) / 86400000); return days === 0 ? "Dzisiaj" : days === 1 ? "Wczoraj" : date(t); }
+function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "przed chwilą" : m < 60 ? `${m} min temu` : m < 1440 ? `${Math.round(m / 60)} h temu` : `${Math.round(m / 1440)} dni temu`; }
+function release(g) {
+  if (!g.rel) return "premiera bez daty";
+  const days = Math.round((midnight(Date.now()) - midnight(g.rel)) / 86400000);
+  return g.soon ? `premiera ${date(g.rel)}` : days <= 0 ? "premiera dzisiaj" : days === 1 ? "premiera wczoraj" : days < 60 ? `${days} dni po premierze` : `premiera ${date(g.rel)}`;
+}
+const LEVEL = ["Bez sygnału", "Wczesny sygnał", "Wybija się", "Eksplozja"];
+const level = g => el(`span.level.lv${g.level}`, {}, LEVEL[g.level]);
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function toast(text) { $("toast").textContent = text; $("toast").classList.remove("hide"); clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").classList.add("hide"), 4200); }
+
+/* ---------- dane i prywatny kanał ---------- */
+
+/** Klucz z linku właściciela. Bez niego widać gry, ale nie da się włączyć powiadomień ani zmienić ustawień. */
+let key = memory.get("ir-klucz") || "";
+const bytes = text => new TextEncoder().encode(text), hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, "0")).join("");
+const derive = purpose => crypto.subtle.digest("SHA-256", bytes(`${purpose}|${key}`)), secret = async (purpose, use) => crypto.subtle.importKey("raw", await derive(purpose), "AES-GCM", false, [use]);
+async function read(path) {
+  const response = await fetch(path, { cache: "no-cache", signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { code: response.status });
+  return response.json();
+}
+async function readPrivate() {
+  const data = Uint8Array.from(atob((await read("prywatne.json")).dane), c => c.charCodeAt(0));
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, await secret("widok", "decrypt"), data.slice(12)))); } catch { throw new Error("Ten klucz nie pasuje do strony. Otwórz link jeszcze raz."); }
+}
+/** Zostawia zaszyfrowane polecenie w kanale ntfy. Serwer odbiera je przy następnym sprawdzeniu. */
+async function order(what) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await secret("polecenie", "encrypt"), bytes(JSON.stringify({ t: Date.now(), ...what })))), all = new Uint8Array(12 + data.length);
+  all.set(iv); all.set(data, 12);
+  const response = await fetch("https://ntfy.sh/", { method: "POST", body: JSON.stringify({ topic: `ir-${hex(await derive("kanal")).slice(0, 32)}`, message: btoa(String.fromCharCode(...all)), priority: 1 }), signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!response?.ok) throw new Error("Nie udało się wysłać. Sprawdź internet i spróbuj ponownie.");
+}
+/** Zmiany, których serwer jeszcze nie odebrał, pokazuję od razu. */
+const pending = { get: () => { try { return JSON.parse(memory.get("ir-oczekuje")) || {}; } catch { return {}; } }, set: value => memory.set("ir-oczekuje", JSON.stringify(value)) };
+
+/* ---------- rysowanie ---------- */
+
+/** Stos: jeden kwadrat to jedna nowa recenzja z ostatnich 24 h. Kolorowe przyszły w ostatnie 3 h. */
+function pile(g) {
+  if (!g.r24) return null;
+  const unit = Math.max(1, Math.ceil(g.r24 / 160)), all = Math.ceil(g.r24 / unit), newest = g.r3 ? Math.max(1, Math.round(g.r3 / unit)) : 0, columns = 32, rows = Math.ceil(all / columns);
+  let old = "", hot = "";
+  for (let i = 0; i < all; i++) { const x = (i % columns) * 10, y = Math.floor(i / columns) * 10, box = `M${x + 1} ${y}h6.6q1 0 1 1v6.6q0 1-1 1h-6.6q-1 0-1-1v-6.6q0-1 1-1z`; if (i >= all - newest) hot += box; else old += box; }
+  return shape("svg", { class: `pile lv${g.level || 1}`, viewBox: `0 0 ${columns * 10} ${rows * 10}`, role: "img", "aria-label": `${g.r24} nowych recenzji w 24 godziny, z tego ${g.r3} w ostatnie 3 godziny` }, shape("path", { class: "a", d: old }), shape("path", { class: "b", d: hot }));
+}
+const art = g => g.img ? el("img.art", { src: g.img, alt: "", loading: "lazy", decoding: "async", onerror: event => { event.target.style.visibility = "hidden"; } }) : el("div.art");
+/** Im więcej graczy, tym szersze cyfry. */
+const wide = n => `font-stretch:${Math.round(Math.min(140, Math.max(70, 70 + (Math.log10(Math.max(n, 100)) - 2) * 32)))}%`;
+const open = id => () => { location.hash = `g=${id}`; };
+
+function hotGame(g, first) {
+  const head = [el("div.name", {}, g.name), level(g)], count = g.soon ? g.demo : g.players;
+  return el(`button.game${first ? ".first" : ""}`, { onclick: open(g.id) },
+    first ? [art(g), ...head] : el("div.row", {}, art(g), el("div", {}, head)),
+    count ? el("div.play", {}, el("b", { style: wide(count) }, num(count)), g.soon ? `${plural(count, "gracz", "graczy", "graczy")} w demo` : `${plural(count, "gracz", "graczy", "graczy")} teraz`, g.grow >= 1.25 ? el("span.grew", {}, `${g.grow.toFixed(1).replace(".", ",")} raza więcej niż wczoraj`) : null) : null,
+    g.soon ? null : pile(g),
+    el("div.why", {}, [...g.why.filter(text => !/gracz\S* (teraz|w demo)$/.test(text)), g.n >= 10 && !g.soon ? `${g.pos}% na plus` : "", release(g)].filter(Boolean).join(", ")),
+    el("div.text", {}, g.text));
+}
+const line = (g, value, unit, note) => el("button.line", { onclick: open(g.id) }, art(g), el("span", {}, el("strong", {}, g.name), el("small", {}, note)), value === null ? el("span") : el("span.num", {}, num(value), el("small", {}, unit)));
+
+const views = {
+  teraz(d) {
+    const n = d.hot.length, scale = d.hot.some(g => g.r24 > 160);
+    return [
+      el("div.pad", {}, el("h1", {}, n ? `${n} ${plural(n, "gra się wybija", "gry się wybijają", "gier się wybija")}` : d.started ? "Teraz nic się nie wybija" : "Pierwsze sprawdzenie trwa"),
+        el("p.lead", {}, n ? `Kwadrat to nowa recenzja z ostatnich 24 godzin, kolorowe przyszły w ostatnie 3 godziny.${scale ? " Przy bardzo dużych grach jeden kwadrat to kilka recenzji." : ""}` : d.started ? `Pilnuję ${num(d.pool)} incrementali z ostatnich dwóch miesięcy. Gdy któryś ruszy, wyślę powiadomienie.` : "Za kilka minut pojawią się tu gry ze Steama.")),
+      el("div", { style: "margin-top:14px" }, d.hot.map((g, i) => hotGame(g, i === 0))),
+      d.steady.length ? [el("div.pad", {}, el("h2", {}, "Wciąż mocne"), el("p.note", { style: "margin-bottom:12px" }, "Wybiły się wcześniej i nadal mają najwięcej graczy.")), d.steady.map(g => line(g, g.players, "graczy", [release(g), g.n ? `${g.pos}% na plus` : ""].filter(Boolean).join(", ")))] : null,
+    ];
+  },
+  wkrotce(d) {
+    const strong = d.upcoming.filter(g => g.level), rest = d.upcoming.filter(g => !g.level);
+    return [
+      el("div.pad", {}, el("h1", {}, "Zanim wyjdą"), el("p.lead", {}, "Gry przed premierą, które już zbierają graczy w demach albo są wysoko na listach życzeń Steama.")),
+      el("div", { style: "margin-top:14px" }, strong.filter(g => g.demo >= 300).map((g, i) => hotGame(g, i === 0))),
+      el("div.pad", {}, el("h2", {}, "Najbardziej wyczekiwane"), el("p.note", { style: "margin-bottom:12px" }, "Kolejność wśród incrementali podaje Steam.")),
+      [...strong.filter(g => !(g.demo >= 300)), ...rest].sort((a, b) => (a.wish || 999) - (b.wish || 999)).map(g => line(g, g.wish || null, "miejsce", [release(g), g.demo >= 10 ? `${num(g.demo)} ${plural(g.demo, "gracz", "graczy", "graczy")} w demo` : ""].filter(Boolean).join(", "))),
+    ];
+  },
+  motywy(d) {
+    return [
+      el("div.pad", {}, el("h1", {}, "Co łączy te gry"), el("p.lead", {}, `Motywy częstsze wśród gier, które się wybijają, niż wśród wszystkich ${num(d.pool)} nowych incrementali. Kreska pokazuje zwykły poziom.`)),
+      el("div", { style: "margin-top:20px" }, d.themes.length ? d.themes.map(t => el("section.theme", {}, el("h3", {}, t.name), el("p", {}, `${t.count} z ${t.of} gier, czyli ${t.here}%. Zwykle ${t.base}%.`),
+        el("div.meter", { role: "img", "aria-label": `${t.here} procent, zwykle ${t.base} procent` }, el("i", { style: `width:${t.here}%` }), el("u", { style: `left:${t.base}%` })),
+        el("div.strip", {}, t.games.map(id => d.names[id] ? el("button", { onclick: open(id) }, art({ img: d.names[id][1] }), d.names[id][0]) : null)))) : el("p.load", {}, "Za mało gier w ruchu, żeby coś porównać.")),
+      el("div.pad", {}, el("h2", {}, "Poza Steamem"), el("p.note", { style: "margin-bottom:12px" }, `Darmowe gry w przeglądarce, które mogą później trafić na Steam. ${d.outsideNote}`)),
+      d.outside.map(o => el("a.line.wide", { href: o.url, target: "_blank", rel: "noopener noreferrer" }, art(o), el("span", {}, el("strong", {}, o.name), el("small", {}, `${o.rank}. miejsce na ${o.from}`), el("span.text", {}, o.desc)))),
+    ];
+  },
+  alerty(d) {
+    const out = [el("div.pad", {}, el("h1", {}, "Alerty"), el("p.lead", {}, d.alerts.some(a => !a.start) ? "Każda gra zgłasza się raz na każdym poziomie, więc nie dostaniesz dwa razy tego samego." : "Gry z pierwszego sprawdzenia są tu bez powiadomienia. Następne przyjdą już na telefon."))];
+    let day = "";
+    for (const a of d.alerts) {
+      if (dayName(a.at) !== day) out.push(el("div.day", {}, day = dayName(a.at)));
+      const inside = [art(a), el("span", {}, el("span.when", {}, `${time(a.at)}${a.start ? ", pierwsze sprawdzenie" : ""}`), el("strong", {}, a.name), el("span", { style: "display:block;margin:4px 0" }, a.out ? "Poza Steamem" : a.before ? `Przed premierą: ${LEVEL[a.level].toLowerCase()}` : level(a)), el("small", {}, a.why.join(", ")), el("span.text", {}, a.text))];
+      out.push(a.game ? el("button.line.wide", { onclick: open(a.game) }, inside) : el("a.line.wide", { href: a.url, target: "_blank", rel: "noopener noreferrer" }, inside));
+    }
+    return out;
+  },
+};
+
+/* ---------- karta gry i wykresy ---------- */
+
+function chart(points, { bars, label, color = "var(--l2)" }) {
+  const W = 360, H = 170, L = 38, B = 22, T = 8, top = Math.max(...points.map(p => p[1]), 4), step = [1, 2, 2.5, 5, 10].map(m => m * 10 ** Math.floor(Math.log10(top / 2))).find(m => top / m <= 3) || top, max = Math.ceil(top / step) * step;
+  const first = points[0][0], last = points.at(-1)[0], x = bars ? i => L + (i + .5) * (W - L) / points.length : i => L + (points[i][0] - first) / Math.max(1, last - first) * (W - L - 6), y = v => T + (1 - v / max) * (H - T - B);
+  const svg = shape("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
+  for (let v = 0; v <= max + .01; v += step) { const t = shape("text", { x: L - 7, y: y(v) + 4, "text-anchor": "end" }); t.textContent = v >= 10000 ? `${Math.round(v / 1000)} tys.` : num(v); svg.append(shape("line", { class: "grid", x1: L, x2: W, y1: y(v), y2: y(v) }), t); }
+  const stamp = t => bars || last - first > 2 * 86400000 ? new Date(t).toLocaleDateString("pl-PL", { day: "numeric", month: "numeric" }) : time(t);
+  const few = bars && points.length <= 7;
+  for (const i of few ? points.keys() : [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])]) { const t = shape("text", { x: Math.min(W - 2, Math.max(L, x(i))), y: H - 5, "text-anchor": few ? "middle" : i === 0 ? "start" : i === points.length - 1 ? "end" : "middle" }); t.textContent = stamp(points[i][0]); svg.append(t); }
+  const marks = [];
+  if (bars) { const w = Math.min(24, (W - L) / points.length - 2); points.forEach((p, i) => { const h = y(0) - y(p[1]), r = Math.min(4, h, w / 2); const bar = shape("path", { d: h < .5 ? `M${x(i) - w / 2} ${y(0)}h${w}v-.5h-${w}z` : `M${x(i) - w / 2} ${y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - r}z`, style: `fill:${color}` }); marks.push(bar); svg.append(bar); }); }
+  else svg.append(shape("path", { d: points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(""), style: `fill:none;stroke:${color};stroke-width:2;stroke-linejoin:round` }), shape("circle", { cx: x(points.length - 1), cy: y(points.at(-1)[1]), r: 4, style: `fill:${color};stroke:var(--ground);stroke-width:2` }));
+  const guide = shape("line", { y1: T, y2: y(0), style: "stroke:var(--ink);stroke-width:1", visibility: "hidden" }); if (!bars) svg.append(guide);
+  const tip = el("div.tip.hide"), box = el("div.chart", {}, svg, tip);
+  const point = event => {
+    const r = svg.getBoundingClientRect(), at = (event.clientX - r.left) / r.width * W; let i = 0;
+    points.forEach((_, j) => { if (Math.abs(x(j) - at) < Math.abs(x(i) - at)) i = j; });
+    tip.textContent = `${bars ? date(points[i][0]) : `${stamp(points[i][0])}${last - first > 2 * 86400000 ? ` ${time(points[i][0])}` : ""}`}: ${points[i][2] || num(points[i][1])}`;
+    tip.classList.remove("hide"); tip.style.left = `${Math.min(r.width - tip.offsetWidth / 2, Math.max(tip.offsetWidth / 2, x(i) / W * r.width))}px`;
+    marks.forEach((m, j) => { m.style.opacity = j === i ? 1 : .45; }); guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("visibility", "visible");
+  };
+  const leave = () => { tip.classList.add("hide"); marks.forEach(m => { m.style.opacity = 1; }); guide.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", point); svg.addEventListener("pointerdown", point); svg.addEventListener("pointerleave", leave);
+  return box;
+}
+const numbers = (points, head) => el("details", {}, el("summary", {}, "Pokaż liczby"), el("table", {}, el("tr", {}, el("th", {}, "Kiedy"), el("th", {}, head)), [...points].reverse().slice(0, 40).map(p => el("tr", {}, el("td", {}, head === "Gracze" ? `${date(p[0])}, ${time(p[0])}` : date(p[0])), el("td", {}, p[2] || num(p[1]))))));
+
+function gameView(g) {
+  const days = g.daily.map(([t, up, down]) => [t, up + down, `${num(up + down)} ${plural(up + down, "recenzja", "recenzje", "recenzji")}, ${up + down ? Math.round(up / (up + down) * 100) : 0}% na plus`]), q = encodeURIComponent(g.name);
+  const fact = (value, text) => value === null || value === "" || value === undefined ? null : el("div", {}, el("b", {}, value), el("span", {}, text));
+  return [
+    el("div.pad", {}, el("button.back", { onclick: () => history.length > 1 ? history.back() : location.hash = "" }, "Wróć do listy")),
+    el("div", { style: "max-width:760px" }, art(g)),
+    el("div.pad", {}, el("h1", { style: "font-size:clamp(29px,8.4vw,44px);margin-top:18px" }, g.name), g.level ? level(g) : null,
+      g.why.length ? el("p.body", {}, `${g.why.join(", ")}.`.replace(/^./, c => c.toUpperCase())) : null,
+      el("div.facts", {}, g.soon ? [fact(g.demo === null ? null : num(g.demo), "graczy w demo teraz"), fact(g.wish ? `${g.wish}.` : null, "miejsce na listach życzeń")] : [fact(g.players === null ? null : num(g.players), "graczy teraz"), fact(num(g.r24), "recenzji w 24 h"), fact(num(g.n), `recenzji, ${g.pos}% na plus`), fact(g.peak > g.players ? num(g.peak) : null, "najwięcej graczy, odkąd patrzę")], fact(g.price ? `${g.price}${g.off ? ` (-${g.off}%)` : ""}` : null, "cena"), fact(g.rel ? new Date(g.rel).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" }) : null, "premiera")),
+      el("h2", {}, "O czym jest"), g.ai ? [el("p.body", {}, g.ai.opis), el("p.body", {}, g.ai.haczyk), el("details", {}, el("summary", {}, "Opis ze Steama"), el("p.body", {}, g.desc))] : el("p.body", {}, g.desc),
+      el("p.body.note", {}, [g.allTags.slice(0, 9).join(", "), g.by ? `Twórca: ${g.by}` : ""].filter(Boolean).join(". ")),
+      el("div.acts", {}, el("a.do", { href: `https://store.steampowered.com/app/${g.id}/`, target: "_blank", rel: "noopener noreferrer" }, "Otwórz w Steam"), el("a.do.plain", { href: `https://www.youtube.com/results?search_query=${q}&sp=CAI%253D`, target: "_blank", rel: "noopener noreferrer" }, "Szukaj na YouTube"), el("a.do.plain", { href: `https://www.tiktok.com/search?q=${q}`, target: "_blank", rel: "noopener noreferrer" }, "Szukaj na TikToku")),
+      days.length > 1 ? [el("h2", {}, "Nowe recenzje każdego dnia"), el("p.note", {}, "Dane Steama z ostatnich 30 dni. Dotknij słupka, żeby zobaczyć liczbę."), chart(days, { bars: true, label: "Liczba nowych recenzji dzień po dniu" }), numbers(days, "Recenzje")] : null,
+      g.h.length > 2 ? [el("h2", {}, g.soon ? "Gracze w demie" : "Gracze"), el("p.note", {}, "Mierzone, odkąd działa ta strona."), chart(g.h, { bars: false, label: "Liczba graczy w czasie", color: "var(--l1)" }), numbers(g.h, "Gracze")] : g.soon ? null : el("p.note", { style: "margin-top:26px" }, "Wykres graczy pojawi się po kilku sprawdzeniach.")),
+  ];
+}
+
+/* ---------- ustawienia i powiadomienia ---------- */
+
+let config = null;
+const SECRETS = "https://github.com/bananbezskory-netizen/incremental-radar/settings/secrets/actions/new";
+const device = () => { const a = navigator.userAgent; return /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) || apple ? "iPad" : /Android/.test(a) ? "Telefon z Androidem" : /Windows/.test(a) ? "Komputer" : "Urządzenie"; };
+const canPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function turnOn(button) {
+  button.disabled = true;
+  try {
+    if (await Notification.requestPermission() !== "granted") throw new Error("Powiadomienia są zablokowane. Włącz je w ustawieniach telefonu dla aplikacji Incremental.");
+    config = await readPrivate();
+    const worker = await navigator.serviceWorker.ready, raw = atob(config.vapid.replace(/-/g, "+").replace(/_/g, "/")), old = await worker.pushManager.getSubscription();
+    if (old) await old.unsubscribe();
+    const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+    await order({ typ: "telefon", subscription: subscription.toJSON(), name: device() });
+    memory.set("ir-urzadzenie", hex(await crypto.subtle.digest("SHA-256", bytes(subscription.endpoint))).slice(0, 12));
+    memory.set("ir-dodane", String(Date.now()));
+    toast("Zapisane. Pierwsze powiadomienie z serwera przyjdzie zwykle w ciągu kwadransa.");
+    draw();
+  } catch (error) { toast(error.code ? "Nie mogę pobrać ustawień. Spróbuj za kilka minut." : error.message); button.disabled = false; }
+}
+function pushBar() {
+  const mine = memory.get("ir-urzadzenie");
+  if (mine && typeof Notification !== "undefined" && Notification.permission === "granted") {
+    if (!config || config.devices.some(d => d.id === mine)) return null;
+    return Date.now() - Number(memory.get("ir-dodane") || 0) < 90 * 60000 ? el("div.bar", {}, el("strong", {}, "Powiadomienia czekają na pierwsze sprawdzenie"), "Gdy serwer odbierze zgłoszenie z tego telefonu, przyjdzie wiadomość „Powiadomienia działają”.") : el("div.bar.bad", {}, el("strong", {}, "Serwer nie zna tego telefonu"), "Włącz powiadomienia jeszcze raz.", el("button.do", { onclick: event => turnOn(event.currentTarget) }, "Włącz powiadomienia"));
+  }
+  if (apple && !installed) return key ? el("div.bar", {}, el("strong", {}, "Żeby dostawać powiadomienia, dodaj stronę do ekranu początkowego"), "W Safari wybierz Udostępnij, potem „Do ekranu początkowego”. Otwórz ją z nowej ikony i włącz powiadomienia.", el("button.do.plain", { onclick: () => navigator.clipboard.writeText(key).then(() => toast("Skopiowany. Wklej go, gdyby ikona o niego zapytała.")) }, "Kopiuj klucz na zapas")) : null;
+  if (!key) return el("div.bar", {}, el("strong", {}, "Podaj klucz, żeby włączyć powiadomienia"), "Skopiujesz go w Safari, na stronie otwartej z Twojego linku.", keyField());
+  return canPush() ? el("div.bar", {}, el("strong", {}, "Powiadomienia są wyłączone"), el("button.do", { onclick: event => turnOn(event.currentTarget) }, "Włącz powiadomienia")) : null;
+}
+function keyField() {
+  const input = el("input.field", { autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Klucz", placeholder: "Wklej klucz" });
+  return el("div.stack", { style: "margin:0" }, input, el("button.do", { onclick: async () => {
+    const before = key; key = input.value.trim().replace(/^.*#k=/, "");
+    try { config = await readPrivate(); memory.set("ir-klucz", key); toast("Klucz pasuje."); } catch (error) { key = before; toast(error.code ? "Nie mogę teraz sprawdzić klucza. Spróbuj za kilka minut." : "Ten klucz nie pasuje."); }
+    draw();
+  } }, "Zapisz klucz"));
+}
+async function change(part) {
+  try { await order({ typ: "ustaw", ...part }); pending.set({ ...pending.get(), ...part, at: Date.now() }); toast("Zapisane. Zacznie działać przy następnym sprawdzeniu."); } catch (error) { toast(error.message); }
+  draw();
+}
+function settled(c) {
+  const wait = pending.get();
+  for (const name of Object.keys(wait)) if (name !== "at" && c[name] === wait[name]) delete wait[name];
+  if (Object.keys(wait).length < 2 || Date.now() - wait.at > 6 * 3600000) pending.set({}); else pending.set(wait);
+  return { ...c, ...pending.get() };
+}
+const toggle = (c, title, text, name) => el("label.set", {}, el("div", {}, title, el("small", {}, text)), el("input.switch", { type: "checkbox", role: "switch", checked: c[name], onchange: event => change({ [name]: event.target.checked }) }));
+function settingsView() {
+  if (!key) return [el("div.pad", {}, el("h1", {}, "Ustawienia"), el("p.lead", { style: "margin-bottom:16px" }, "Gry może oglądać każdy, kto zna adres. Ustawienia i powiadomienia są tylko dla właściciela klucza."), keyField())];
+  const c = settled(config), mine = memory.get("ir-urzadzenie");
+  return [
+    el("div.pad", {}, el("h1", {}, "Ustawienia"), el("p.lead", {}, "Zmiany odbiera serwer przy następnym sprawdzeniu, zwykle w ciągu kwadransa.")), el("div", { style: "height:10px" }), pushBar(),
+    el("div.pad", {},
+      el("h2", {}, "Co wysyłać"),
+      toggle(c, "Tylko mocne sygnały", "Mniej wiadomości, ale przychodzą później. Wczesny sygnał zwykle pojawia się kilka godzin po premierze i mniej więcej co trzecia taka gra staje się hitem.", "only_strong"),
+      toggle(c, "Gry przed premierą", "Gdy demo zbiera tłum albo gra wskakuje na czoło list życzeń.", "upcoming"),
+      toggle(c, "Gry spoza Steama", "Nowości popularne na IncrementalDB.", "outside"),
+      el("h2", {}, "Urządzenia"),
+      c.devices.length ? c.devices.map(d => el("div.set", {}, el("div", {}, `${d.name}${d.id === mine ? " (to urządzenie)" : ""}`, el("small", {}, d.ok ? `Ostatnia wiadomość ${ago(d.ok)}` : `Dodane ${date(d.added)}`)), el("span", { style: "display:flex;gap:16px" }, el("button.back", { onclick: () => order({ typ: "probne", id: d.id }).then(() => toast("Próbne przyjdzie po następnym sprawdzeniu.")).catch(e => toast(e.message)) }, "Wyślij próbne"), el("button.back", { onclick: async () => { try { await order({ typ: "usun", id: d.id }); if (d.id === mine) memory.drop("ir-urzadzenie"); toast("Zniknie po następnym sprawdzeniu."); draw(); } catch (e) { toast(e.message); } } }, "Usuń")))) : el("p.note", {}, "Żadne urządzenie nie dostaje jeszcze powiadomień."),
+      toggle(c, "Wysyłaj też przez ntfy", "Zapas na wypadek kłopotów z powiadomieniami ze strony. Wymaga darmowej aplikacji ntfy.", "ntfy_on"),
+      c.ntfy_on ? el("p.note", {}, "W aplikacji ntfy zasubskrybuj temat ", el("code", {}, c.ntfy)) : null,
+      el("h2", {}, "Streszczenia po polsku"),
+      el("p.note", {}, c.gemini ? `Gemini pisze streszczenia gier bez polskiego opisu (${c.gemini.replace("models/", "")}).` : ["Część gier ma na Steamie tylko angielski opis. Z darmowym kluczem Gemini streszczę je po polsku. Dodaj go na GitHubie jako sekret o nazwie ", el("code", {}, "GEMINI_API_KEY"), "."]),
+      c.gemini ? null : el("div.stack", {}, el("a.do.plain", { href: SECRETS, target: "_blank", rel: "noopener noreferrer" }, "Dodaj klucz na GitHubie"))),
+  ];
+}
+
+/* ---------- całość ---------- */
+
+const ICONS = { teraz: "M0 15h4v4H0zM6 10h4v9H6zM12 6h4v13h-4zM18 0h4v19h-4z", wkrotce: "M12 0a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm-1.3 2.5h2.6v4l3 2-1.4 2.2-4.2-2.9z", motywy: "M1 1h8v8H1zM15 1h8v8h-8zM1 11h8v8H1zM15 11h8v8h-8zM10 4h4v3h-4zM10 13h4v3h-4z", alerty: "M12 0c-4 0-6 3-6 6.5V12l-3 3v1.5h18V15l-3-3V6.500C18 3 16 0 12 0zM9.500 17.500h5a2.500 2.500 0 0 1-5 0z", ustawienia: "M1 3h10v3H1zM17 3h6v3h-6zM12 1h4v7h-4zM1 14h4v3H1zM11 14h12v3H11zM6 12h4v7H6z" };
+const NAMES = { teraz: "Teraz", wkrotce: "Wkrótce", motywy: "Motywy", alerty: "Alerty", ustawienia: "Ustawienia" };
+let data = null, game = null, offline = false, drawn = "";
+const route = () => { const hash = location.hash.slice(1), id = /^g=(\d+)$/.exec(hash)?.[1]; return id ? { view: "gra", id: Number(id) } : { view: NAMES[hash] ? hash : "teraz" }; };
+
+const checked = () => Math.max(data.scan.at || 0, data.scan.quickAt || 0);
+const status = () => el("div.pad.status", {}, el("span", {}, checked() ? `Sprawdzone ${ago(checked())}` : "Jeszcze nie sprawdzone"));
+function draw() {
+  const at = route(), main = $("main"), same = drawn === `${at.view}${at.id || ""}`, y = scrollY;
+  $("nav").replaceChildren(...Object.entries(NAMES).map(([id, name]) => el("button", { "aria-current": at.view === id ? "page" : null, onclick: () => { location.hash = id === "teraz" ? "" : id; scrollTo(0, 0); } }, shape("svg", { viewBox: "0 0 24 20", "aria-hidden": "true" }, shape("path", { d: ICONS[id] })), name)));
+  if (!data) return;
+  const late = Date.now() - checked() > 75 * 60000, notes = [offline ? el("div.bar.bad", {}, el("strong", {}, "Brak połączenia"), `Pokazuję dane z ${dayName(data.now).toLowerCase()}, ${time(data.now)}.`) : late ? el("div.bar.bad", {}, el("strong", {}, "GitHub spóźnia się ze sprawdzeniem"), "Zwykle nadrabia sam. Jeśli potrwa to kilka godzin, zajrzyj do zakładki Actions w repozytorium.") : null, !offline && data.scan.error ? el("div.bar.bad", {}, data.scan.error) : null];
+  let parts;
+  if (at.view === "gra") parts = game?.id === at.id ? gameView(game) : [el("p.load", {}, "Wczytuję grę…")];
+  else if (at.view === "ustawienia") parts = config || !key ? settingsView() : [el("p.load", {}, offline ? "Ustawienia zobaczysz po połączeniu z internetem." : "Wczytuję ustawienia…")];
+  else parts = [status(), ...notes, at.view === "teraz" && !offline ? pushBar() : null, ...views[at.view](data)];
+  main.replaceChildren(...parts.flat(4).filter(Boolean));
+  drawn = `${at.view}${at.id || ""}`;
+  scrollTo(0, same ? y : 0);
+}
+async function refresh() {
+  try { data = await read("dane.json"); offline = false; memory.set("ir-dane", JSON.stringify(data)); }
+  catch {
+    offline = true;
+    data ||= JSON.parse(memory.get("ir-dane") || "null");
+    if (!data) { $("main").replaceChildren(el("div.pad", {}, el("h1", {}, "Nie mogę pobrać gier"), el("p.lead", {}, "Sprawdź internet i spróbuj ponownie. Zaraz po uruchomieniu strony pierwsze dane mogą pojawić się po kilku minutach."), el("button.do", { style: "margin-top:18px", onclick: refresh }, "Spróbuj ponownie"))); return; }
+  }
+  if (key) config = await readPrivate().catch(() => config);
+  if (!["gra", "ustawienia"].includes(route().view) || !drawn) draw();
+  clearTimeout(refresh.t);
+  refresh.t = setTimeout(refresh, 120000);
+}
+async function enter() {
+  const at = route(), k = /^k=([\w-]{40,})$/.exec(location.hash.slice(1))?.[1];
+  if (k) { key = k; memory.set("ir-klucz", k); }
+  draw();
+  if (at.view === "gra" && game?.id !== at.id) { try { game = await read(`gra/${at.id}.json`); draw(); } catch (error) { $("main").replaceChildren(el("div.pad", {}, el("button.back", { onclick: () => { location.hash = ""; } }, "Wróć do listy"), el("p.lead", { style: "margin:8px 0 16px" }, error.code === 404 ? "Karta tej gry jeszcze się nie opublikowała albo gra już zniknęła z listy." : "Nie mogę pobrać karty gry. Sprawdź internet."), el("a.do", { href: `https://store.steampowered.com/app/${at.id}/`, target: "_blank", rel: "noopener noreferrer" }, "Otwórz w Steam"))); drawn = ""; } }
+  if (at.view === "ustawienia" && key) { try { config = await readPrivate(); draw(); } catch (error) { toast(error.code ? "Ustawienia pojawią się po pierwszym sprawdzeniu." : error.message); } }
+}
+async function start() { await enter(); await refresh(); }
+addEventListener("hashchange", enter);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && data && Date.now() - data.now > 30000) { game = null; void refresh(); void enter(); } });
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", event => { if (typeof event.data?.go === "string") { game = null; location.hash = event.data.go; } });
+}
+start();
+</script>
+</body>
+</html>
