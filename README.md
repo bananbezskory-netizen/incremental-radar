@@ -18,7 +18,7 @@ GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut. Progra
 
 ## Prywatność
 
-Repozytorium jest publiczne. Dane telefonów i ustawienia leżą w gałęzi `dane` zaszyfrowane (AES-256-GCM). Klucz znają tylko sekret `RADAR_KLUCZ` i telefon właściciela.
+Repozytorium jest publiczne. Dane telefonów i ustawienia leżą w gałęzi `stan` zaszyfrowane (AES-256-GCM). Klucz znają tylko sekret `RADAR_KLUCZ` i telefon właściciela.
 
 ## Sekrety
 
@@ -27,4 +27,4 @@ Repozytorium jest publiczne. Dane telefonów i ustawienia leżą w gałęzi `dan
 
 ## Zmiany w programie
 
-Kod jest w `src`, a GitHub uruchamia gotowy plik `program/radar.mjs`. Po zmianie: `npm install`, potem `npm run build`.
+Program jest w gałęzi `dane` (to gałąź domyślna, z niej rusza harmonogram), a wyniki sprawdzeń w gałęzi `stan`. Kod jest w `src`, a GitHub uruchamia gotowy plik `program/radar.mjs`. Po zmianie: `npm install`, potem `npm run build`.

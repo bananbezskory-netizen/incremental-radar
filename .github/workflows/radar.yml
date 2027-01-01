@@ -6,7 +6,7 @@ on:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [dane]
 
 # Zawsze działa tylko jedno sprawdzenie naraz.
 concurrency:
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write      # zapis danych w gałęzi „dane”
+  contents: write      # zapis stanu w gałęzi „stan”
   pages: write         # publikacja strony
   id-token: write
   actions: write       # podtrzymanie harmonogramu, patrz ostatni krok
@@ -30,14 +30,14 @@ jobs:
 
       - name: Wczytaj dane z poprzedniego sprawdzenia
         run: |
-          if git fetch --depth 1 origin dane 2>/dev/null; then git worktree add --detach dane FETCH_HEAD; else mkdir -p dane; fi
+          if git fetch --depth 1 origin stan 2>/dev/null; then git worktree add --detach dane FETCH_HEAD; else mkdir -p dane; fi
           rm -f dane/.git && ls -la dane
 
       - name: Sprawdź Steama
         env:
           RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: node program/radar.mjs sprawdz
+        run: node program/radar.mjs sprawdz ${{ github.event_name == 'workflow_dispatch' && 'pelne' || '' }}
 
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -56,11 +56,11 @@ jobs:
       - name: Zapisz dane
         if: always()
         run: |
-          # Gałąź „dane” ma zawsze jeden zapis, więc repozytorium nie puchnie.
+          # Gałąź „stan” ma zawsze jeden zapis, więc repozytorium nie puchnie.
           [ -s dane/gry.json ] || exit 0
-          cd dane && rm -rf .git && git init -q -b dane && git add -A
+          cd dane && rm -rf .git && git init -q -b stan && git add -A
           git -c user.name="Incremental Radar" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Dane z $(TZ=Europe/Warsaw date '+%Y-%m-%d %H:%M')"
-          for i in 1 2 3; do git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dane && exit 0; sleep 5; done; exit 1
+          for i in 1 2 3; do git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" stan && exit 0; sleep 5; done; exit 1
 
       - name: Podtrzymaj harmonogram
         # GitHub wyłącza harmonogram po 60 dniach bez zmian w repozytorium. Ponowne włączenie liczy ten czas od nowa.

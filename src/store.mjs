@@ -1,4 +1,4 @@
-/** Pliki z danymi. Folder przychodzi z gałęzi „dane” i na końcu tam wraca. */
+/** Pliki z danymi. Folder przychodzi z gałęzi „stan” i na końcu tam wraca. */
 import fs from "node:fs";
 import path from "node:path";
 
