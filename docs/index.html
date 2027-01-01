@@ -360,7 +360,7 @@ function settingsView() {
       el("h2", {}, "Co wysyłać"),
       toggle(c, "Tylko mocne sygnały", "Mniej wiadomości, ale przychodzą później. Wczesny sygnał zwykle pojawia się kilka godzin po premierze i mniej więcej co trzecia taka gra staje się hitem.", "only_strong"),
       toggle(c, "Gry przed premierą", "Gdy demo zbiera tłum albo gra wskakuje na czoło list życzeń.", "upcoming"),
-      toggle(c, "Gry spoza Steama", "Nowości popularne na IncrementalDB.", "outside"),
+      toggle(c, "Gry spoza Steama", "Nowości popularne na itch.io i IncrementalDB.", "outside"),
       el("h2", {}, "Urządzenia"),
       c.devices.length ? c.devices.map(d => el("div.set", {}, el("div", {}, `${d.name}${d.id === mine ? " (to urządzenie)" : ""}`, el("small", {}, d.ok ? `Ostatnia wiadomość ${ago(d.ok)}` : `Dodane ${date(d.added)}`)), el("span", { style: "display:flex;gap:16px" }, el("button.back", { onclick: () => order({ typ: "probne", id: d.id }).then(() => toast("Próbne przyjdzie po następnym sprawdzeniu.")).catch(e => toast(e.message)) }, "Wyślij próbne"), el("button.back", { onclick: async () => { try { await order({ typ: "usun", id: d.id }); if (d.id === mine) memory.drop("ir-urzadzenie"); toast("Zniknie po następnym sprawdzeniu."); draw(); } catch (e) { toast(e.message); } } }, "Usuń")))) : el("p.note", {}, "Żadne urządzenie nie dostaje jeszcze powiadomień."),
       toggle(c, "Wysyłaj też przez ntfy", "Zapas na wypadek kłopotów z powiadomieniami ze strony. Wymaga darmowej aplikacji ntfy.", "ntfy_on"),
