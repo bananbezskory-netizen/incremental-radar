@@ -6353,7 +6353,7 @@ var require_ece = __commonJS({
 });
 
 // src/radar.mjs
-import fs3 from "node:fs";
+import fs4 from "node:fs";
 import path3 from "node:path";
 
 // src/store.mjs
@@ -7454,7 +7454,7 @@ var WebPushLib = class {
     let extraHeaders = {};
     let contentEncoding = supportedContentEncodings.AES_128_GCM;
     let urgency = supportedUrgency.NORMAL;
-    let topic2;
+    let topic;
     let proxy;
     let agent;
     let timeout;
@@ -7520,7 +7520,7 @@ var WebPushLib = class {
         if (options.topic.length > 32) {
           throw new Error("use maximum of 32 characters from the URL or filename-safe Base64 characters set");
         }
-        topic2 = options.topic;
+        topic = options.topic;
       }
       if (options.proxy) {
         if (typeof options.proxy === "string" || typeof options.proxy.host === "string") {
@@ -7601,8 +7601,8 @@ var WebPushLib = class {
       requestDetails.headers.Authorization = "key=" + currentGCMAPIKey;
     }
     requestDetails.headers.Urgency = urgency;
-    if (topic2) {
-      requestDetails.headers.Topic = topic2;
+    if (topic) {
+      requestDetails.headers.Topic = topic;
     }
     requestDetails.body = requestPayload;
     requestDetails.endpoint = subscription.endpoint;
@@ -7706,7 +7706,6 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 var KEY = (process.env.RADAR_KLUCZ || "").trim();
 var ready = /^[\w-]{40,}$/.test(KEY);
 var derive = (purpose) => createHash("sha256").update(`${purpose}|${KEY}`).digest();
-var topic = () => `ir-${derive("kanal").toString("hex").slice(0, 32)}`;
 function lock(value, purpose) {
   const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", derive(purpose), iv);
   return Buffer.concat([iv, cipher.update(JSON.stringify(value), "utf8"), cipher.final(), cipher.getAuthTag()]).toString("base64");
@@ -7718,8 +7717,7 @@ function unlock(text, purpose) {
 }
 
 // src/settings.mjs
-import { randomBytes as randomBytes2 } from "node:crypto";
-var defaults = { vapid: null, ntfy: "", ntfy_on: false, only_strong: false, upcoming: true, outside: false, devices: [], orderAt: 0 };
+var defaults = { vapid: null, only_strong: false, upcoming: true, outside: false, devices: [], done: [] };
 function read() {
   const saved = load("prywatne.json", null);
   if (!ready || !saved) return {};
@@ -7731,14 +7729,13 @@ function read() {
   }
 }
 var settings = { ...defaults, ...read() };
-settings.ntfy ||= `incremental-${randomBytes2(9).toString("hex")}`;
 var gemini = { gemini: (process.env.GEMINI_API_KEY || "").trim(), model: "" };
 function keep() {
   if (ready) save("prywatne.json", { dane: lock(settings, "ustawienia") });
 }
 
 // src/push.mjs
-var NTFY = process.env.IR_NTFY || "https://ntfy.sh";
+var SITE = "https://bananbezskory-netizen.github.io/incremental-radar/";
 var OUTBOX = path2.join(process.env.RUNNER_TEMP || "/tmp", "radar-do-wyslania.json");
 if (ready && !settings.vapid) settings.vapid = generateVAPIDKeys();
 function addDevice(input, name) {
@@ -7756,12 +7753,13 @@ var pack = () => fs2.writeFileSync(OUTBOX, JSON.stringify(waiting));
 async function one({ message, only }) {
   let accepted = 0;
   await Promise.all(settings.devices.filter((item) => !only || item.id === only).map(async (device) => {
+    const text = device.old ? { ...message, game: 0, url: message.game ? `${SITE}#g=${message.game}` : message.url || SITE } : message, vapid = device.vapid ?? settings.vapid;
     try {
-      await sendNotification({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(message), {
+      await sendNotification({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(text), {
         TTL: 12 * 3600,
         urgency: "high",
         timeout: 15e3,
-        vapidDetails: { subject: "https://github.com/bananbezskory-netizen/incremental-radar", publicKey: settings.vapid.publicKey, privateKey: settings.vapid.privateKey }
+        vapidDetails: { subject: "https://github.com/bananbezskory-netizen/incremental-radar", publicKey: vapid.publicKey, privateKey: vapid.privateKey }
       });
       Object.assign(device, { ok: Date.now(), failures: 0 });
       accepted++;
@@ -7772,15 +7770,6 @@ async function one({ message, only }) {
     }
   }));
   settings.devices = settings.devices.filter((item) => !item.gone);
-  if (settings.ntfy_on && !only) {
-    try {
-      const response = await fetch(NTFY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: settings.ntfy, title: message.title, message: message.body, priority: message.level >= 2 ? 4 : 3, ...message.url ? { click: message.url } : {} }), signal: AbortSignal.timeout(15e3) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      accepted++;
-    } catch (error) {
-      log("ntfy", error);
-    }
-  }
   return accepted;
 }
 async function sendAll() {
@@ -8177,32 +8166,40 @@ async function details(id) {
 var starters = () => list().filter((g) => g.level && !g.parent && !(g.soon || g.rel > Date.now())).sort((a, b) => b.mom - a.mom).slice(0, 5);
 
 // src/orders.mjs
-var NTFY2 = process.env.IR_NTFY || "https://ntfy.sh";
-async function readOrders() {
-  const response = await fetch(`${NTFY2}/${topic()}/json?poll=1&since=12h`, { signal: AbortSignal.timeout(2e4) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const orders = (await response.text()).split("\n").flatMap((line) => {
+import fs3 from "node:fs";
+function readOrders() {
+  const file = process.env.RADAR_ZGLOSZENIA;
+  if (!file || !fs3.existsSync(file)) return;
+  const orders = JSON.parse(fs3.readFileSync(file, "utf8")).flatMap((issue) => {
+    const text = /RADAR:([A-Za-z0-9_-]+)/.exec(issue.body ?? "")?.[1];
     try {
-      return [unlock(JSON.parse(line).message, "polecenie")];
+      return text ? [unlock(Buffer.from(text, "base64url").toString("base64"), "polecenie")] : [];
     } catch {
+      log(`Zgłoszenie #${issue.number} ma inny klucz, pomijam.`);
       return [];
     }
-  }).filter((order) => order.t > settings.orderAt && order.t < Date.now() + 10 * 6e4).sort((a, b) => a.t - b.t);
+  }).filter((order) => !settings.done.includes(order.id) && Math.abs(Date.now() - order.t) < 7 * 864e5).sort((a, b) => a.t - b.t);
   for (const order of orders) {
-    settings.orderAt = order.t;
+    settings.done = [order.id, ...settings.done].slice(0, 60);
     if (order.typ === "telefon") {
       const device = addDevice(order.subscription, order.name);
-      if (device) device.hello = true;
-      else log("Telefon podał niepełne dane powiadomień.");
-    } else if (order.typ === "usun") settings.devices = settings.devices.filter((item) => item.id !== order.id);
-    else if (order.typ === "probne") notify({ title: "Próbne powiadomienie", body: "Tak będą wyglądać wiadomości o grach, które się wybijają.", game: 0, url: "", level: 1, tag: "test" }, String(order.id ?? ""));
+      if (device) {
+        device.hello = true;
+        settings.devices = settings.devices.filter((item) => !item.old);
+      } else log("Telefon podał niepełne dane powiadomień.");
+    } else if (order.typ === "usun") settings.devices = settings.devices.filter((item) => item.id !== order.device);
+    else if (order.typ === "probne") notify({ title: "Próbne powiadomienie", body: "Tak będą wyglądać wiadomości o grach, które się wybijają.", game: 0, url: "", level: 1, tag: "test" }, String(order.device ?? ""));
     else if (order.typ === "ustaw") {
-      for (const name of ["only_strong", "upcoming", "outside", "ntfy_on"]) if (typeof order[name] === "boolean") settings[name] = order[name];
+      for (const name of ["only_strong", "upcoming", "outside"]) if (typeof order[name] === "boolean") settings[name] = order[name];
     }
   }
   if (orders.length) log(`Polecenia z telefonu: ${orders.length}.`);
 }
 function greet() {
+  for (const device of settings.devices.filter((item) => item.note)) {
+    notify({ game: 0, level: 1, tag: "nowa-strona", ...device.note }, device.id);
+    delete device.note;
+  }
   for (const device of settings.devices.filter((item) => item.hello)) {
     delete device.hello;
     const top = starters().slice(0, 3).map((g) => g.name).join(", ");
@@ -8211,10 +8208,10 @@ function greet() {
 }
 
 // src/radar.mjs
-var SITE = path3.resolve(process.env.RADAR_STRONA || "strona");
+var SITE2 = path3.resolve(process.env.RADAR_STRONA || "strona");
 async function check() {
   if (!ready) log("UWAGA: brak sekretu RADAR_KLUCZ. Sprawdzam gry, ale nie wysyłam powiadomień.");
-  if (ready) await readOrders().catch((error) => log("Nie udało się odebrać poleceń z telefonu:", error));
+  if (ready) readOrders();
   if (gemini.gemini) try {
     gemini.model = await pickModel(gemini.gemini);
   } catch (error) {
@@ -8223,18 +8220,18 @@ async function check() {
   const full = process.argv.includes("pelne") || !db.outside || Date.now() - (db.at ?? 0) >= 55 * 6e4;
   await run(!full);
   if (ready) greet();
-  fs3.rmSync(SITE, { recursive: true, force: true });
-  fs3.cpSync("docs", SITE, { recursive: true });
-  fs3.mkdirSync(path3.join(SITE, "gra"), { recursive: true });
+  fs4.rmSync(SITE2, { recursive: true, force: true });
+  fs4.cpSync("docs", SITE2, { recursive: true });
+  fs4.mkdirSync(path3.join(SITE2, "gra"), { recursive: true });
   const view = overview(), ids = new Set([...view.hot, ...view.upcoming, ...view.steady].map((g) => g.id).concat(view.themes.flatMap((t) => t.games), view.alerts.map((a) => a.game)).filter(Boolean));
   await each([...ids], 4, async (id) => {
     const card = await details(id);
-    if (card) fs3.writeFileSync(path3.join(SITE, "gra", `${id}.json`), JSON.stringify(card));
+    if (card) fs4.writeFileSync(path3.join(SITE2, "gra", `${id}.json`), JSON.stringify(card));
   });
-  fs3.writeFileSync(path3.join(SITE, "dane.json"), JSON.stringify(view));
+  fs4.writeFileSync(path3.join(SITE2, "dane.json"), JSON.stringify(view));
   if (ready) {
-    const { vapid, devices, ...rest } = settings;
-    fs3.writeFileSync(path3.join(SITE, "prywatne.json"), JSON.stringify({ dane: lock({ ...rest, vapid: vapid.publicKey, gemini: gemini.model, devices: devices.map(({ id, name, added, ok }) => ({ id, name, added, ok })) }, "widok") }));
+    const { vapid, devices, done, ...rest } = settings;
+    fs4.writeFileSync(path3.join(SITE2, "prywatne.json"), JSON.stringify({ dane: lock({ ...rest, vapid: vapid.publicKey, gemini: gemini.model, devices: devices.map(({ id, name, added, ok, old }) => ({ id, name, added, ok, old })) }, "widok") }));
   }
   keep();
   pack();

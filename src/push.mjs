@@ -1,4 +1,4 @@
-/** Powiadomienia: prosto na telefon (Web Push), a na życzenie także przez aplikację ntfy. */
+/** Powiadomienia prosto na telefon (Web Push). */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +7,7 @@ import { ready } from "./secret.mjs";
 import { keep, settings } from "./settings.mjs";
 import { log } from "./store.mjs";
 
-const NTFY = process.env.IR_NTFY || "https://ntfy.sh", OUTBOX = path.join(process.env.RUNNER_TEMP || "/tmp", "radar-do-wyslania.json");
+const SITE = "https://bananbezskory-netizen.github.io/incremental-radar/", OUTBOX = path.join(process.env.RUNNER_TEMP || "/tmp", "radar-do-wyslania.json");
 if (ready && !settings.vapid) settings.vapid = webpush.generateVAPIDKeys();
 
 export function addDevice(input, name) {
@@ -26,9 +26,11 @@ export const pack = () => fs.writeFileSync(OUTBOX, JSON.stringify(waiting));
 async function one({ message, only }) {
   let accepted = 0;
   await Promise.all(settings.devices.filter(item => !only || item.id === only).map(async device => {
+    // Telefon podłączony jeszcze do wersji z komputera ma własne klucze i starą stronę, więc dotknięcie kieruję od razu na nową.
+    const text = device.old ? { ...message, game: 0, url: message.game ? `${SITE}#g=${message.game}` : message.url || SITE } : message, vapid = device.vapid ?? settings.vapid;
     try {
-      await webpush.sendNotification({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(message), {
-        TTL: 12 * 3600, urgency: "high", timeout: 15_000, vapidDetails: { subject: "https://github.com/bananbezskory-netizen/incremental-radar", publicKey: settings.vapid.publicKey, privateKey: settings.vapid.privateKey },
+      await webpush.sendNotification({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(text), {
+        TTL: 12 * 3600, urgency: "high", timeout: 15_000, vapidDetails: { subject: "https://github.com/bananbezskory-netizen/incremental-radar", publicKey: vapid.publicKey, privateKey: vapid.privateKey },
       });
       Object.assign(device, { ok: Date.now(), failures: 0 });
       accepted++;
@@ -39,13 +41,6 @@ async function one({ message, only }) {
     }
   }));
   settings.devices = settings.devices.filter(item => !item.gone);
-  if (settings.ntfy_on && !only) {
-    try {
-      const response = await fetch(NTFY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: settings.ntfy, title: message.title, message: message.body, priority: message.level >= 2 ? 4 : 3, ...(message.url ? { click: message.url } : {}) }), signal: AbortSignal.timeout(15_000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      accepted++;
-    } catch (error) { log("ntfy", error); }
-  }
   return accepted;
 }
 export async function sendAll() {

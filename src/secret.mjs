@@ -7,7 +7,6 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 export const KEY = (process.env.RADAR_KLUCZ || "").trim();
 export const ready = /^[\w-]{40,}$/.test(KEY);
 const derive = purpose => createHash("sha256").update(`${purpose}|${KEY}`).digest();
-export const topic = () => `ir-${derive("kanal").toString("hex").slice(0, 32)}`;
 
 export function lock(value, purpose) {
   const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", derive(purpose), iv);

@@ -13,7 +13,7 @@ import { log } from "./store.mjs";
 const SITE = path.resolve(process.env.RADAR_STRONA || "strona");
 async function check() {
   if (!ready) log("UWAGA: brak sekretu RADAR_KLUCZ. Sprawdzam gry, ale nie wysyłam powiadomień.");
-  if (ready) await readOrders().catch(error => log("Nie udało się odebrać poleceń z telefonu:", error));
+  if (ready) readOrders();
   if (gemini.gemini) try { gemini.model = await pickModel(gemini.gemini); } catch (error) { log("Gemini:", error); }
   const full = process.argv.includes("pelne") || !db.outside || Date.now() - (db.at ?? 0) >= 55 * 60_000;
   await run(!full);
@@ -26,8 +26,8 @@ async function check() {
   await each([...ids], 4, async id => { const card = await details(id); if (card) fs.writeFileSync(path.join(SITE, "gra", `${id}.json`), JSON.stringify(card)); });
   fs.writeFileSync(path.join(SITE, "dane.json"), JSON.stringify(view));
   if (ready) {
-    const { vapid, devices, ...rest } = settings;
-    fs.writeFileSync(path.join(SITE, "prywatne.json"), JSON.stringify({ dane: lock({ ...rest, vapid: vapid.publicKey, gemini: gemini.model, devices: devices.map(({ id, name, added, ok }) => ({ id, name, added, ok })) }, "widok") }));
+    const { vapid, devices, done, ...rest } = settings;
+    fs.writeFileSync(path.join(SITE, "prywatne.json"), JSON.stringify({ dane: lock({ ...rest, vapid: vapid.publicKey, gemini: gemini.model, devices: devices.map(({ id, name, added, ok, old }) => ({ id, name, added, ok, old })) }, "widok") }));
   }
   keep();
   pack();

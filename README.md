@@ -18,7 +18,7 @@ GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut. Progra
 
 ## Prywatność
 
-Repozytorium jest publiczne. Dane telefonów i ustawienia leżą w gałęzi `stan` zaszyfrowane (AES-256-GCM). Klucz znają tylko sekret `RADAR_KLUCZ` i telefon właściciela.
+Repozytorium jest publiczne. Dane telefonów i ustawienia leżą w gałęzi `stan` zaszyfrowane (AES-256-GCM). Klucz znają tylko sekret `RADAR_KLUCZ` i telefon właściciela. Tak samo zaszyfrowane są zgłoszenia (Issues), którymi telefon przesyła ustawienia. Program czyta tylko zgłoszenia właściciela i zaraz je zamyka.
 
 ## Sekrety
 

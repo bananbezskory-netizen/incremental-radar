@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
   push:
     branches: [dane]
+  issues:
+    types: [opened]     # telefon wysyła polecenia jako zaszyfrowane zgłoszenia
 
 # Zawsze działa tylko jedno sprawdzenie naraz.
 concurrency:
@@ -17,10 +19,13 @@ permissions:
   contents: write      # zapis stanu w gałęzi „stan”
   pages: write         # publikacja strony
   id-token: write
+  issues: write        # zamykanie odebranych zgłoszeń
   actions: write       # podtrzymanie harmonogramu, patrz ostatni krok
 
 jobs:
   sprawdz:
+    # Zgłoszenia obcych osób niczego nie uruchamiają.
+    if: github.event_name != 'issues' || github.event.issue.user.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment:
@@ -33,8 +38,14 @@ jobs:
           if git fetch --depth 1 origin stan 2>/dev/null; then git worktree add --detach dane FETCH_HEAD; else mkdir -p dane; fi
           rm -f dane/.git && ls -la dane
 
+      - name: Odbierz polecenia z telefonu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue list --repo "${{ github.repository }}" --author "${{ github.repository_owner }}" --state open --limit 30 --json number,body > "$RUNNER_TEMP/zgloszenia.json" || echo "[]" > "$RUNNER_TEMP/zgloszenia.json"
+
       - name: Sprawdź Steama
         env:
+          RADAR_ZGLOSZENIA: ${{ runner.temp }}/zgloszenia.json
           RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node program/radar.mjs sprawdz ${{ github.event_name == 'workflow_dispatch' && 'pelne' || '' }}
@@ -61,6 +72,12 @@ jobs:
           cd dane && rm -rf .git && git init -q -b stan && git add -A
           git -c user.name="Incremental Radar" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Dane z $(TZ=Europe/Warsaw date '+%Y-%m-%d %H:%M')"
           for i in 1 2 3; do git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" stan && exit 0; sleep 5; done; exit 1
+
+      - name: Zamknij odebrane zgłoszenia
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(jq -r '.[] | select(.body // "" | contains("RADAR:")) | .number' "$RUNNER_TEMP/zgloszenia.json"); do gh issue close "$n" --repo "${{ github.repository }}" --comment "Odebrane. Możesz zamknąć tę kartę i wrócić do strony." || true; done
 
       - name: Podtrzymaj harmonogram
         # GitHub wyłącza harmonogram po 60 dniach bez zmian w repozytorium. Ponowne włączenie liczy ten czas od nowa.
