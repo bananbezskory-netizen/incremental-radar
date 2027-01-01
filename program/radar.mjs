@@ -757,16 +757,16 @@ var require_bn = __commonJS({
         }
         assert2(base === (base | 0) && base >= 2 && base <= 36);
         number2 = number2.toString().replace(/\s+/g, "");
-        var start = 0;
+        var start2 = 0;
         if (number2[0] === "-") {
-          start++;
+          start2++;
           this.negative = 1;
         }
-        if (start < number2.length) {
+        if (start2 < number2.length) {
           if (base === 16) {
-            this._parseHex(number2, start, endian);
+            this._parseHex(number2, start2, endian);
           } else {
-            this._parseBase(number2, base, start);
+            this._parseBase(number2, base, start2);
             if (endian === "le") {
               this._initArray(this.toArray(), base, endian);
             }
@@ -855,8 +855,8 @@ var require_bn = __commonJS({
         }
         return r;
       }
-      BN.prototype._parseHex = function _parseHex(number2, start, endian) {
-        this.length = Math.ceil((number2.length - start) / 6);
+      BN.prototype._parseHex = function _parseHex(number2, start2, endian) {
+        this.length = Math.ceil((number2.length - start2) / 6);
         this.words = new Array(this.length);
         for (var i = 0; i < this.length; i++) {
           this.words[i] = 0;
@@ -865,8 +865,8 @@ var require_bn = __commonJS({
         var j = 0;
         var w;
         if (endian === "be") {
-          for (i = number2.length - 1; i >= start; i -= 2) {
-            w = parseHexByte(number2, start, i) << off;
+          for (i = number2.length - 1; i >= start2; i -= 2) {
+            w = parseHexByte(number2, start2, i) << off;
             this.words[j] |= w & 67108863;
             if (off >= 18) {
               off -= 18;
@@ -877,9 +877,9 @@ var require_bn = __commonJS({
             }
           }
         } else {
-          var parseLength = number2.length - start;
-          for (i = parseLength % 2 === 0 ? start + 1 : start; i < number2.length; i += 2) {
-            w = parseHexByte(number2, start, i) << off;
+          var parseLength = number2.length - start2;
+          for (i = parseLength % 2 === 0 ? start2 + 1 : start2; i < number2.length; i += 2) {
+            w = parseHexByte(number2, start2, i) << off;
             this.words[j] |= w & 67108863;
             if (off >= 18) {
               off -= 18;
@@ -892,10 +892,10 @@ var require_bn = __commonJS({
         }
         this.strip();
       };
-      function parseBase(str, start, end, mul) {
+      function parseBase(str, start2, end, mul) {
         var r = 0;
         var len = Math.min(str.length, end);
-        for (var i = start; i < len; i++) {
+        for (var i = start2; i < len; i++) {
           var c = str.charCodeAt(i) - 48;
           r *= mul;
           if (c >= 49) {
@@ -908,7 +908,7 @@ var require_bn = __commonJS({
         }
         return r;
       }
-      BN.prototype._parseBase = function _parseBase(number2, base, start) {
+      BN.prototype._parseBase = function _parseBase(number2, base, start2) {
         this.words = [0];
         this.length = 1;
         for (var limbLen = 0, limbPow = 1; limbPow <= 67108863; limbPow *= base) {
@@ -916,11 +916,11 @@ var require_bn = __commonJS({
         }
         limbLen--;
         limbPow = limbPow / base | 0;
-        var total = number2.length - start;
+        var total = number2.length - start2;
         var mod = total % limbLen;
-        var end = Math.min(total, total - mod) + start;
+        var end = Math.min(total, total - mod) + start2;
         var word = 0;
-        for (var i = start; i < end; i += limbLen) {
+        for (var i = start2; i < end; i += limbLen) {
           word = parseBase(number2, i, i + limbLen, base);
           this.imuln(limbPow);
           if (this.words[0] + word < 67108864) {
@@ -3404,13 +3404,13 @@ var require_bn = __commonJS({
         var res = wnd[0];
         var current = 0;
         var currentLen = 0;
-        var start = num.bitLength() % 26;
-        if (start === 0) {
-          start = 26;
+        var start2 = num.bitLength() % 26;
+        if (start2 === 0) {
+          start2 = 26;
         }
         for (i = num.length - 1; i >= 0; i--) {
           var word = num.words[i];
-          for (var j = start - 1; j >= 0; j--) {
+          for (var j = start2 - 1; j >= 0; j--) {
             var bit = word >> j & 1;
             if (res !== wnd[0]) {
               res = this.sqr(res);
@@ -3427,7 +3427,7 @@ var require_bn = __commonJS({
             currentLen = 0;
             current = 0;
           }
-          start = 26;
+          start2 = 26;
         }
         return res;
       };
@@ -4150,7 +4150,7 @@ var require_node2 = __commonJS({
             return explicit;
           input = explicit;
         }
-        const start = input.offset;
+        const start2 = input.offset;
         if (state.use === null && state.choice === null) {
           let save2;
           if (state.any)
@@ -4168,7 +4168,7 @@ var require_node2 = __commonJS({
             input = body;
         }
         if (options && options.track && state.tag !== null)
-          options.track(input.path(), start, input.length, "tagged");
+          options.track(input.path(), start2, input.length, "tagged");
         if (options && options.track && state.tag !== null)
           options.track(input.path(), input.offset, input.length, "content");
         if (state.any) {
@@ -4995,7 +4995,7 @@ var require_pem2 = __commonJS({
       const lines = data.toString().split(/[\r\n]+/g);
       const label = options.label.toUpperCase();
       const re = /^-----(BEGIN|END) ([^-]+)-----$/;
-      let start = -1;
+      let start2 = -1;
       let end = -1;
       for (let i = 0; i < lines.length; i++) {
         const match = lines[i].match(re);
@@ -5003,10 +5003,10 @@ var require_pem2 = __commonJS({
           continue;
         if (match[2] !== label)
           continue;
-        if (start === -1) {
+        if (start2 === -1) {
           if (match[1] !== "BEGIN")
             break;
-          start = i;
+          start2 = i;
         } else {
           if (match[1] !== "END")
             break;
@@ -5014,9 +5014,9 @@ var require_pem2 = __commonJS({
           break;
         }
       }
-      if (start === -1 || end === -1)
+      if (start2 === -1 || end === -1)
         throw new Error("PEM section not found for: " + label);
-      const base64 = lines.slice(start + 1, end).join("");
+      const base64 = lines.slice(start2 + 1, end).join("");
       base64.replace(/[^a-z0-9+/=]+/gi, "");
       const input = Buffer2.from(base64, "base64");
       return DERDecoder.prototype.decode.call(this, input, options);
@@ -5340,12 +5340,12 @@ var require_ecdsa_sig_formatter = __commonJS({
       dst = base64Url(dst);
       return dst;
     }
-    function countPadding(buf, start, stop) {
+    function countPadding(buf, start2, stop) {
       var padding = 0;
-      while (start + padding < stop && buf[start + padding] === 0) {
+      while (start2 + padding < stop && buf[start2 + padding] === 0) {
         ++padding;
       }
-      var needsSign = buf[start + padding] >= MAX_OCTET;
+      var needsSign = buf[start2 + padding] >= MAX_OCTET;
       if (needsSign) {
         --padding;
       }
@@ -6217,30 +6217,30 @@ var require_ece = __commonJS({
         buffer = buffer.slice(headerLength);
       }
       var key = deriveKeyAndNonce(header, MODE_DECRYPT, keyLookupCallback);
-      var start = 0;
+      var start2 = 0;
       var result = Buffer.alloc(0);
       var chunkSize = header.rs;
       if (header.version !== "aes128gcm") {
         chunkSize += TAG_LENGTH;
       }
-      for (var i = 0; start < buffer.length; ++i) {
-        var end = start + chunkSize;
+      for (var i = 0; start2 < buffer.length; ++i) {
+        var end = start2 + chunkSize;
         if (header.version !== "aes128gcm" && end === buffer.length) {
           throw new Error("Truncated payload");
         }
         end = Math.min(end, buffer.length);
-        if (end - start <= TAG_LENGTH) {
+        if (end - start2 <= TAG_LENGTH) {
           throw new Error("Invalid block: too small at " + i);
         }
         var block = decryptRecord(
           key,
           i,
-          buffer.slice(start, end),
+          buffer.slice(start2, end),
           header,
           end >= buffer.length
         );
         result = Buffer.concat([result, block]);
-        start = end;
+        start2 = end;
       }
       return result;
     }
@@ -6303,7 +6303,7 @@ var require_ece = __commonJS({
         result = Buffer.alloc(0);
       }
       var key = deriveKeyAndNonce(header, MODE_ENCRYPT, keyLookupCallback);
-      var start = 0;
+      var start2 = 0;
       var padSize = PAD_SIZE[header.version];
       var overhead = padSize;
       if (header.version === "aes128gcm") {
@@ -6321,7 +6321,7 @@ var require_ece = __commonJS({
           ++recordPad;
         }
         pad -= recordPad;
-        var end = start + header.rs - overhead - recordPad;
+        var end = start2 + header.rs - overhead - recordPad;
         if (header.version !== "aes128gcm") {
           last = end > buffer.length;
         } else {
@@ -6331,13 +6331,13 @@ var require_ece = __commonJS({
         var block = encryptRecord(
           key,
           counter,
-          buffer.slice(start, end),
+          buffer.slice(start2, end),
           recordPad,
           header,
           last
         );
         result = Buffer.concat([result, block]);
-        start = end;
+        start2 = end;
         ++counter;
       }
       return result;
@@ -6457,8 +6457,8 @@ async function each(list2, width, job) {
 }
 var entities = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 var unescape = (text) => text.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, code) => entities[code] ?? (/^#x/i.test(code) ? String.fromCodePoint(parseInt(code.slice(2), 16)) : code[0] === "#" ? String.fromCodePoint(Number(code.slice(1))) : all));
-async function search(options, start = 0, count = 100) {
-  const query = new URLSearchParams({ query: "", start, count, infinite: 1, cc: "pl", l: "english", tags: TAG, ...options });
+async function search(options, start2 = 0, count = 100) {
+  const query = new URLSearchParams({ query: "", start: start2, count, infinite: 1, cc: "pl", l: "english", tags: TAG, ...options });
   const answer = await get(`${STORE}/search/results/?${query}`);
   if (typeof answer?.results_html !== "string") throw new Error("Steam zmienił format wyszukiwarki.");
   return answer.results_html.split("<a href=").slice(1).map((row) => ({
@@ -7802,6 +7802,42 @@ var GAMES = process.env.IR_RB_GAMES || "https://games.roblox.com";
 var PICTURES = process.env.IR_RB_PICTURES || "https://thumbnails.roblox.com";
 var DAY = 864e5;
 var session = randomUUID();
+var limit = { until: 0, next: {}, refused: 0, asked: 0, why: {} };
+var start = (ms) => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {} });
+var report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")}` : ""}`;
+var over = () => Date.now() > limit.until || limit.refused >= 12;
+var GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250 };
+async function ask2(kind, url) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (over()) throw new Error("koniec czasu na Roblox");
+    const turn = Math.max(Date.now(), limit.next[kind] ?? 0);
+    limit.next[kind] = turn + GAP[kind];
+    if (turn > Date.now()) await new Promise((resolve) => setTimeout(resolve, turn - Date.now()));
+    limit.asked++;
+    let status = "brak odpowiedzi", wait = 2;
+    try {
+      const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (incremental-radar)" }, signal: AbortSignal.timeout(12e3) });
+      if (response.ok) {
+        limit.refused = 0;
+        return await response.json();
+      }
+      status = `${kind} ${response.status}`;
+      wait = Number(response.headers.get("retry-after") || response.headers.get("x-ratelimit-reset")) || 5;
+      if (response.status < 429) {
+        limit.why[status] = (limit.why[status] ?? 0) + 1;
+        limit.refused++;
+        throw new Error(status);
+      }
+    } catch (error) {
+      if (error.message === status) throw error;
+      status = `${kind} ${error.name}`;
+    }
+    limit.why[status] = (limit.why[status] ?? 0) + 1;
+    limit.refused++;
+    limit.next[kind] = Math.max(limit.next[kind], Date.now() + Math.min(20, wait) * 1e3);
+  }
+  throw new Error(`${kind}: odmowa`);
+}
 var TAGS = {
   "First-Person": [10, "widok z pierwszej osoby"],
   "3D": [7, "grafika 3D"],
@@ -7942,18 +7978,18 @@ function alike(idea, name, text = "") {
   return more >= 1 && extra <= 3 ? 1 : 0;
 }
 async function search2(text) {
-  const answer = await get(`${SEARCH}/search-api/omni-search?searchQuery=${encodeURIComponent(text)}&pageToken=&sessionId=${session}&pageType=all`, { tries: 2 });
+  const answer = await ask2("search", `${SEARCH}/search-api/omni-search?searchQuery=${encodeURIComponent(text)}&pageToken=&sessionId=${session}&pageType=all`);
   return (answer?.searchResults ?? []).filter((group) => group.contentGroupType === "Game").flatMap((group) => group.contents ?? []).filter((item) => item.universeId && !item.isSponsored);
 }
 async function facts(ids) {
   const found = /* @__PURE__ */ new Map();
-  for (let i = 0; i < ids.length; i += 50) for (const item of (await get(`${GAMES}/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { tries: 2 }))?.data ?? []) found.set(item.id, item);
+  for (let i = 0; i < ids.length; i += 50) for (const item of (await ask2("games", `${GAMES}/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`))?.data ?? []) found.set(item.id, item);
   return found;
 }
 async function icons(list2) {
   const need = list2.filter((item) => !item.img);
   for (let i = 0; i < need.length; i += 50) {
-    const answer = await get(`${PICTURES}/v1/games/icons?universeIds=${need.slice(i, i + 50).map((item) => item.id).join(",")}&size=150x150&format=Webp&isCircular=false`, { tries: 2 }).catch(() => null);
+    const answer = await ask2("pictures", `${PICTURES}/v1/games/icons?universeIds=${need.slice(i, i + 50).map((item) => item.id).join(",")}&size=150x150&format=Webp&isCircular=false`).catch(() => null);
     for (const picture of answer?.data ?? []) for (const item of need) if (item.id === picture.targetId && picture.imageUrl) item.img = picture.imageUrl;
   }
 }
@@ -7971,8 +8007,8 @@ async function check(name, text, before = null, now = Date.now()) {
   for (const phrase of asked) try {
     for (const item of await search2(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item);
     answers++;
-  } catch (error) {
-    log("Roblox, wyszukiwarka:", error);
+  } catch {
+    if (over()) break;
   }
   if (!answers) return before;
   const first = [...seen.values()].map((item) => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some((word) => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 45);
@@ -8129,8 +8165,15 @@ async function scout(games, outside2, out, now, quick) {
     });
   }
   if (!jobs.length) return;
-  await checkMany(jobs);
-  log(`Roblox: ${jobs.length} pomysłów sprawdzonych w ${Math.round((Date.now() - begun) / 1e3)} s.`);
+  start(quick ? 45e3 : 11e4);
+  let done = 0;
+  await checkMany(jobs.map((job) => async () => {
+    if (!over()) {
+      await job();
+      done++;
+    }
+  }));
+  log(`Roblox: ${done} z ${jobs.length} pomysłów w ${Math.round((Date.now() - begun) / 1e3)} s, ${report()}.`);
 }
 
 // src/engine.mjs
@@ -8246,7 +8289,7 @@ async function checkOutside(now) {
 }
 async function run(quick = false) {
   if (scan.busy) return false;
-  const begun = Date.now(), now = begun, start = !db.started;
+  const begun = Date.now(), now = begun, start2 = !db.started;
   Object.assign(scan, { busy: true, step: "Czytam listy Steama", error: "" });
   net.failed = 0;
   try {
@@ -8328,7 +8371,7 @@ async function run(quick = false) {
       tidy(now);
     }
     await scout(list(), outside.list, db.out, now, quick);
-    await raiseAlerts(now, start);
+    await raiseAlerts(now, start2);
     db.started ||= now;
     if (!quick) db.at = scan.at = now;
     scan.quickAt = now;

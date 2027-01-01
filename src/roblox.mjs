@@ -1,10 +1,39 @@
 /** Roblox: czy gra pasuje na tę platformę i czy ktoś już zrobił podobną. Korzysta z publicznej wyszukiwarki i danych gier, bez konta. */
 import { randomUUID } from "node:crypto";
-import { each, get } from "./steam.mjs";
-import { log } from "./store.mjs";
+import { each } from "./steam.mjs";
 
 const SEARCH = process.env.IR_RB_SEARCH || "https://apis.roblox.com", GAMES = process.env.IR_RB_GAMES || "https://games.roblox.com", PICTURES = process.env.IR_RB_PICTURES || "https://thumbnails.roblox.com";
 const DAY = 86400_000, session = randomUUID();
+
+/* ---------- zapytania ---------- */
+
+/** Roblox ogranicza liczbę pytań na minutę. Mam na to osobny, krótki limit czasu, żeby nigdy nie wstrzymać alertów ze Steama. Reszta poczeka na następne sprawdzenie. */
+const limit = { until: 0, next: {}, refused: 0, asked: 0, why: {} };
+export const start = ms => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {} });
+export const report = () => `${limit.asked} zapytań${Object.keys(limit.why).length ? `, odmowy: ${Object.entries(limit.why).map(([name, count]) => `${name} x${count}`).join(", ")}` : ""}`;
+export const over = () => Date.now() > limit.until || limit.refused >= 12;
+const GAP = { search: Number(process.env.IR_RB_GAP || 350), games: 250, pictures: 250 };
+async function ask(kind, url) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (over()) throw new Error("koniec czasu na Roblox");
+    const turn = Math.max(Date.now(), limit.next[kind] ?? 0);
+    limit.next[kind] = turn + GAP[kind];
+    if (turn > Date.now()) await new Promise(resolve => setTimeout(resolve, turn - Date.now()));
+    limit.asked++;
+    let status = "brak odpowiedzi", wait = 2;
+    try {
+      const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (incremental-radar)" }, signal: AbortSignal.timeout(12_000) });
+      if (response.ok) { limit.refused = 0; return await response.json(); }
+      status = `${kind} ${response.status}`;
+      wait = Number(response.headers.get("retry-after") || response.headers.get("x-ratelimit-reset")) || 5;
+      if (response.status < 429) { limit.why[status] = (limit.why[status] ?? 0) + 1; limit.refused++; throw new Error(status); }
+    } catch (error) { if (error.message === status) throw error; status = `${kind} ${error.name}`; }
+    limit.why[status] = (limit.why[status] ?? 0) + 1;
+    limit.refused++;
+    limit.next[kind] = Math.max(limit.next[kind], Date.now() + Math.min(20, wait) * 1000);
+  }
+  throw new Error(`${kind}: odmowa`);
+}
 
 /* ---------- czy pasuje ---------- */
 
@@ -86,18 +115,18 @@ export function alike(idea, name, text = "") {
 /* ---------- co już jest na Robloksie ---------- */
 
 async function search(text) {
-  const answer = await get(`${SEARCH}/search-api/omni-search?searchQuery=${encodeURIComponent(text)}&pageToken=&sessionId=${session}&pageType=all`, { tries: 2 });
+  const answer = await ask("search", `${SEARCH}/search-api/omni-search?searchQuery=${encodeURIComponent(text)}&pageToken=&sessionId=${session}&pageType=all`);
   return (answer?.searchResults ?? []).filter(group => group.contentGroupType === "Game").flatMap(group => group.contents ?? []).filter(item => item.universeId && !item.isSponsored);
 }
 async function facts(ids) {
   const found = new Map();
-  for (let i = 0; i < ids.length; i += 50) for (const item of (await get(`${GAMES}/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { tries: 2 }))?.data ?? []) found.set(item.id, item);
+  for (let i = 0; i < ids.length; i += 50) for (const item of (await ask("games", `${GAMES}/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`))?.data ?? []) found.set(item.id, item);
   return found;
 }
 export async function icons(list) {
   const need = list.filter(item => !item.img);
   for (let i = 0; i < need.length; i += 50) {
-    const answer = await get(`${PICTURES}/v1/games/icons?universeIds=${need.slice(i, i + 50).map(item => item.id).join(",")}&size=150x150&format=Webp&isCircular=false`, { tries: 2 }).catch(() => null);
+    const answer = await ask("pictures", `${PICTURES}/v1/games/icons?universeIds=${need.slice(i, i + 50).map(item => item.id).join(",")}&size=150x150&format=Webp&isCircular=false`).catch(() => null);
     for (const picture of answer?.data ?? []) for (const item of need) if (item.id === picture.targetId && picture.imageUrl) item.img = picture.imageUrl;
   }
 }
@@ -112,7 +141,7 @@ export const rival = rb => { const pool = rb?.status === "zajete" ? rb.list.filt
 export async function check(name, text, before = null, now = Date.now()) {
   const idea = essence(name, text), asked = phrases(name, idea), seen = new Map();
   let answers = 0;
-  for (const phrase of asked) try { for (const item of await search(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item); answers++; } catch (error) { log("Roblox, wyszukiwarka:", error); }
+  for (const phrase of asked) try { for (const item of await search(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item); answers++; } catch { if (over()) break; }
   if (!answers) return before;
   const first = [...seen.values()].map(item => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some(word => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 45);
   const real = await facts(first.map(({ item }) => item.universeId)).catch(() => new Map());
