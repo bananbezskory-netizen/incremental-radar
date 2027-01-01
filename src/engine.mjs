@@ -10,6 +10,8 @@ import { load, log, save } from "./store.mjs";
 const HOUR = 3600_000, DAY = 24 * HOUR;
 export const db = load("gry.json", { games: {}, alerts: [], tags: {}, tagsAt: 0, started: 0, lists: {} });
 db.out ??= {};
+/** Listę spoza Steama czytam raz na godzinę, a pomiędzy tym strona pokazuje ostatnią. */
+Object.assign(outside, db.outside ?? {});
 export const scan = { busy: false, step: "", at: db.at ?? 0, quickAt: 0, next: 0, error: "", checked: 0, seconds: 0 };
 const list = () => Object.values(db.games);
 
@@ -102,6 +104,7 @@ async function raiseAlerts(now, quiet) {
 async function checkOutside(now) {
   const first = !Object.keys(db.out).length;
   await readOutside();
+  db.outside = { ...outside };
   for (const item of outside.list) {
     const seen = db.out[item.key];
     db.out[item.key] = { at: now, first: seen?.first ?? now, told: seen?.told ?? first };

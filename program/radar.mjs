@@ -7898,6 +7898,7 @@ var HOUR = 36e5;
 var DAY2 = 24 * HOUR;
 var db = load("gry.json", { games: {}, alerts: [], tags: {}, tagsAt: 0, started: 0, lists: {} });
 db.out ??= {};
+Object.assign(outside, db.outside ?? {});
 var scan = { busy: false, step: "", at: db.at ?? 0, quickAt: 0, next: 0, error: "", checked: 0, seconds: 0 };
 var list = () => Object.values(db.games);
 function merge(card, now, original = "") {
@@ -7987,6 +7988,7 @@ async function raiseAlerts(now, quiet) {
 async function checkOutside(now) {
   const first = !Object.keys(db.out).length;
   await readOutside();
+  db.outside = { ...outside };
   for (const item of outside.list) {
     const seen = db.out[item.key];
     db.out[item.key] = { at: now, first: seen?.first ?? now, told: seen?.told ?? first };
@@ -8218,7 +8220,7 @@ async function check() {
   } catch (error) {
     log("Gemini:", error);
   }
-  const full = process.argv.includes("pelne") || Date.now() - (db.at ?? 0) >= 55 * 6e4;
+  const full = process.argv.includes("pelne") || !db.outside || Date.now() - (db.at ?? 0) >= 55 * 6e4;
   await run(!full);
   if (ready) greet();
   fs3.rmSync(SITE, { recursive: true, force: true });

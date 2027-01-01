@@ -15,7 +15,7 @@ async function check() {
   if (!ready) log("UWAGA: brak sekretu RADAR_KLUCZ. Sprawdzam gry, ale nie wysyłam powiadomień.");
   if (ready) await readOrders().catch(error => log("Nie udało się odebrać poleceń z telefonu:", error));
   if (gemini.gemini) try { gemini.model = await pickModel(gemini.gemini); } catch (error) { log("Gemini:", error); }
-  const full = process.argv.includes("pelne") || Date.now() - (db.at ?? 0) >= 55 * 60_000;
+  const full = process.argv.includes("pelne") || !db.outside || Date.now() - (db.at ?? 0) >= 55 * 60_000;
   await run(!full);
   if (ready) greet();
 
