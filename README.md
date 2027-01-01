@@ -6,7 +6,7 @@ Strona: https://bananbezskory-netizen.github.io/incremental-radar/
 
 ## Jak działa
 
-GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut. Program czyta publiczne dane Steama (liczba graczy, nowe recenzje, rankingi, dema), ocenia gry, publikuje stronę i wysyła powiadomienia na telefon. Raz na godzinę przegląda wszystkie nowe gry, pomiędzy tym tylko nowości i gry już w ruchu.
+GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut (GitHub nie gwarantuje godzin, przerwy bywają dłuższe). Program czyta publiczne dane Steama (liczba graczy, nowe recenzje, rankingi, dema), ocenia gry, publikuje stronę i wysyła powiadomienia na telefon. Raz na godzinę przegląda wszystkie nowe gry, pomiędzy tym tylko nowości i gry już w ruchu.
 
 | Sygnał | Kiedy |
 | --- | --- |

@@ -8384,6 +8384,7 @@ async function run(quick = false) {
     if (charts.rising.length) db.rising = charts.rising;
     await raiseAlerts(now, start2);
     db.started ||= now;
+    db.quickAt = now;
     if (!quick) db.at = scan.at = now;
     scan.quickAt = now;
     scan.checked = ids.size;

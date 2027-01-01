@@ -2,8 +2,8 @@ name: Radar
 
 on:
   schedule:
-    # Co 15 minut, z dala od pełnych godzin, bo wtedy GitHub ma największy ruch.
-    - cron: "7,22,37,52 * * * *"
+    # GitHub pomija część uruchomień, dlatego próbuję co 5 minut, a krok „Czy już pora” przepuszcza jedno na kwadrans.
+    - cron: "3-59/5 * * * *"
   workflow_dispatch:
   push:
     branches: [dane]
@@ -38,12 +38,20 @@ jobs:
           if git fetch --depth 1 origin stan 2>/dev/null; then git worktree add --detach dane FETCH_HEAD; else mkdir -p dane; fi
           rm -f dane/.git && ls -la dane
 
+      - name: Czy już pora
+        id: pora
+        run: |
+          minely=$(( $(date +%s) - $(jq -r '((.quickAt // 0) / 1000 | floor)' dane/gry.json 2>/dev/null || echo 0) ))
+          if [ "${{ github.event_name }}" = schedule ] && [ "$minely" -lt 780 ]; then echo "Ostatnie sprawdzenie było $minely s temu, kończę."; echo "czekaj=tak" >> "$GITHUB_OUTPUT"; fi
+
       - name: Odbierz polecenia z telefonu
+        if: steps.pora.outputs.czekaj != 'tak'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh issue list --repo "${{ github.repository }}" --author "${{ github.repository_owner }}" --state open --limit 30 --json number,body > "$RUNNER_TEMP/zgloszenia.json" || echo "[]" > "$RUNNER_TEMP/zgloszenia.json"
 
       - name: Sprawdź Steama
+        if: steps.pora.outputs.czekaj != 'tak'
         env:
           RADAR_ZGLOSZENIA: ${{ runner.temp }}/zgloszenia.json
           RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
@@ -51,21 +59,24 @@ jobs:
         run: node program/radar.mjs sprawdz ${{ github.event_name == 'workflow_dispatch' && 'pelne' || '' }}
 
       - uses: actions/upload-pages-artifact@v4
+        if: steps.pora.outputs.czekaj != 'tak'
         with:
           path: strona
 
       - name: Opublikuj stronę
+        if: steps.pora.outputs.czekaj != 'tak'
         uses: actions/deploy-pages@v4
         continue-on-error: true
         timeout-minutes: 4
 
       - name: Wyślij powiadomienia
+        if: steps.pora.outputs.czekaj != 'tak'
         env:
           RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
         run: node program/radar.mjs wyslij
 
       - name: Zapisz dane
-        if: always()
+        if: always() && steps.pora.outputs.czekaj != 'tak'
         run: |
           # Gałąź „stan” ma zawsze jeden zapis, więc repozytorium nie puchnie.
           [ -s dane/gry.json ] || exit 0
@@ -74,6 +85,7 @@ jobs:
           for i in 1 2 3; do git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" stan && exit 0; sleep 5; done; exit 1
 
       - name: Zamknij odebrane zgłoszenia
+        if: steps.pora.outputs.czekaj != 'tak'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -81,7 +93,7 @@ jobs:
 
       - name: Podtrzymaj harmonogram
         # GitHub wyłącza harmonogram po 60 dniach bez zmian w repozytorium. Ponowne włączenie liczy ten czas od nowa.
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' && steps.pora.outputs.czekaj != 'tak'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
