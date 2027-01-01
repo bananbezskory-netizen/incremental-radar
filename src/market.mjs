@@ -1,0 +1,41 @@
+/** Porównanie ze sklepem Robloksa: które pomysły są wolne i czy ktoś nie zaczyna robić tego, czego pilnuje właściciel. */
+import { lively } from "./engine.mjs";
+import { notify } from "./push.mjs";
+import { check, checkMany, fit, rival } from "./roblox.mjs";
+import { gamers } from "./rules.mjs";
+import { settings } from "./settings.mjs";
+import { log } from "./store.mjs";
+
+const HOUR = 3600_000, DAY = 24 * HOUR;
+/** Jedno zdanie o sytuacji na Robloksie do powiadomienia. */
+export function shout(rb) {
+  if (!rb) return "";
+  const top = rival(rb);
+  if (rb.status === "wolne") return "Na Robloksie nie ma takiej gry.";
+  if (rb.status === "start") return top.playing < 5 ? "Na Robloksie są tylko kopie bez graczy." : `Na Robloksie najlepsza podobna ma ${gamers(top.playing)}.`;
+  return `Na Robloksie już jest: ${top.name} (${gamers(top.playing)}).`;
+}
+
+/** Zmiany, o których warto powiedzieć, gdy ktoś pilnuje pomysłu. */
+function news(before, after, now) {
+  if (!before) return null;
+  const old = new Set(before.known ?? []), fresh = after.list.find(item => item.near === 2 && !old.has(item.id) && item.playing >= 15 && now - item.created < 30 * DAY);
+  if (["wolne", "start"].includes(before.status) && after.status === "zajete") return { title: "Ktoś zajął Twój pomysł", item: after.list[0] };
+  return fresh ? { title: "Nowa podobna gra na Robloksie", item: fresh } : null;
+}
+const tell = (found, name, game) => notify({ title: found.title, body: `${found.item.name}: ${gamers(found.item.playing)} teraz. Pilnujesz pomysłu „${name}”.`, game, url: `https://www.roblox.com/games/${found.item.place}`, level: 2 });
+
+export async function scout(games, outside, out, now, quick) {
+  const begun = Date.now(), watch = new Set(settings.watch), jobs = [];
+  const wait = g => watch.has(g.id) ? 50 * 60_000 : g.rb?.status === "zajete" ? 8 * HOUR : 3 * HOUR;
+  const due = games.filter(g => !g.parent && (watch.has(g.id) || (g.fit >= 50 && lively(g, now))) && (!g.rb || (!quick && now - g.rb.at > wait(g)))).sort((a, b) => watch.has(b.id) - watch.has(a.id) || !a.rb - !b.rb || b.fit * (b.mom + 10) - a.fit * (a.mom + 10)).slice(0, quick ? 12 : 60);
+  for (const g of due) jobs.push(async () => { const before = g.rb, after = await check(g.name, g.ed || "", before, now); if (!after) return; g.rb = after; const found = watch.has(g.id) && news(before, after, now); if (found) tell(found, g.name, g.id); });
+  for (const idea of settings.ideas.filter(item => !item.rb || (!quick && now - item.rb.at > 50 * 60_000))) jobs.push(async () => { const before = idea.rb, after = await check(idea.text, "", before, now); if (!after) return; idea.rb = after; const found = news(before, after, now); if (found) tell(found, idea.text, 0); });
+  if (!quick) for (const item of outside.filter(entry => !entry.steam && out[entry.key])) {
+    const own = Object.assign(out[item.key], fit({ name: item.name, desc: item.desc }, {}));
+    if (own.fit >= 44 && (!own.rb || now - own.rb.at > 6 * HOUR)) jobs.push(async () => { own.rb = await check(item.name, item.desc, own.rb, now) ?? own.rb; });
+  }
+  if (!jobs.length) return;
+  await checkMany(jobs);
+  log(`Roblox: ${jobs.length} pomysłów sprawdzonych w ${Math.round((Date.now() - begun) / 1000)} s.`);
+}

@@ -19,7 +19,11 @@ export function readOrders() {
       if (device) { device.hello = true; settings.devices = settings.devices.filter(item => !item.old); } else log("Telefon podał niepełne dane powiadomień.");
     } else if (order.typ === "usun") settings.devices = settings.devices.filter(item => item.id !== order.device);
     else if (order.typ === "probne") notify({ title: "Próbne powiadomienie", body: "Tak będą wyglądać wiadomości o grach, które się wybijają.", game: 0, url: "", level: 1, tag: "test" }, String(order.device ?? ""));
-    else if (order.typ === "ustaw") for (const name of ["only_strong", "upcoming", "outside"]) if (typeof order[name] === "boolean") settings[name] = order[name];
+    else if (order.typ === "pomysl") { const text = String(order.text ?? "").replace(/[^\p{L}\p{N} '&,.-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60); if (text && !settings.ideas.some(idea => idea.text.toLowerCase() === text.toLowerCase())) settings.ideas = [{ id: String(order.id), text, added: Date.now(), rb: null }, ...settings.ideas].slice(0, 20); }
+    else if (order.typ === "pomysl-usun") settings.ideas = settings.ideas.filter(idea => idea.id !== order.idea);
+    else if (order.typ === "pilnuj" && Number.isInteger(order.game)) settings.watch = [...new Set([order.game, ...settings.watch])].slice(0, 30);
+    else if (order.typ === "nie-pilnuj") settings.watch = settings.watch.filter(id => id !== order.game);
+    else if (order.typ === "ustaw") for (const name of ["only_strong", "upcoming", "outside", "roblox_only"]) if (typeof order[name] === "boolean") settings[name] = order[name];
   }
   if (orders.length) log(`Polecenia z telefonu: ${orders.length}.`);
 }

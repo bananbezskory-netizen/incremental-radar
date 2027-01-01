@@ -1,0 +1,127 @@
+/** Roblox: czy gra pasuje na tę platformę i czy ktoś już zrobił podobną. Korzysta z publicznej wyszukiwarki i danych gier, bez konta. */
+import { randomUUID } from "node:crypto";
+import { each, get } from "./steam.mjs";
+import { log } from "./store.mjs";
+
+const SEARCH = process.env.IR_RB_SEARCH || "https://apis.roblox.com", GAMES = process.env.IR_RB_GAMES || "https://games.roblox.com", PICTURES = process.env.IR_RB_PICTURES || "https://thumbnails.roblox.com";
+const DAY = 86400_000, session = randomUUID();
+
+/* ---------- czy pasuje ---------- */
+
+/** Wagi dobrane tak, żeby gry, które mają już na Robloksie udane odpowiedniki, wychodziły na górę. */
+const TAGS = {
+  "First-Person": [10, "widok z pierwszej osoby"], "3D": [7, "grafika 3D"], "Third Person": [7, "widok zza postaci"], "Online Co-Op": [7, "gra ze znajomymi"], "Co-op": [7, "gra ze znajomymi"], Multiplayer: [5, "gra ze znajomymi"], Physics: [6, "zabawa fizyką"], "Job Simulator": [8, "prosta praca w kółko"],
+  Cleaning: [8, "sprzątanie"], Mining: [6, "kopanie"], Collectathon: [5, "zbieranie"], "Farming Sim": [6, "farma"], Farming: [5, "farma"], Building: [5, "budowanie"], Destruction: [8, "niszczenie"], Zombies: [6, "zombie"], Funny: [4, "humor"], Exploration: [3, ""], Sandbox: [4, ""], "Family Friendly": [4, "dla każdego wieku"],
+  "Creature Collector": [8, "zbieranie stworków"], Fishing: [7, "łowienie"], "Tower Defense": [6, "obrona bazy"], Animals: [3, ""], Driving: [4, "jazda"], "Shop Keeper": [5, "własny sklep"], Parkour: [5, "parkour"], "Open World": [4, ""],
+  "Desktop Companion": [-40, "działa na pulpicie komputera"], "2D": [-14, "grafika 2D"], "Pixel Graphics": [-7, "pikselowa grafika"], "Top-Down": [-5, "widok z góry"], "Auto Battler": [-7, "walka toczy się sama"], "Card Game": [-12, "karty"], Deckbuilding: [-12, "karty"], "Card Battler": [-12, "karty"], "Text-Based": [-25, "głównie tekst"], "Visual Novel": [-22, "głównie tekst"], Minimalist: [-6, ""],
+  "Point & Click": [-9, "samo klikanie"], "Turn-Based": [-7, "tury"], "Turn-Based Combat": [-7, "tury"], "Strategy RPG": [-6, ""], MMORPG: [-10, "za duża do odtworzenia"], "Massively Multiplayer": [-5, ""], Idler: [-4, ""], Gambling: [-20, "hazard, zakazany na Robloksie"], "Sexual Content": [-80, "treści dla dorosłych"], Nudity: [-80, "treści dla dorosłych"], Hentai: [-90, "treści dla dorosłych"], NSFW: [-90, "treści dla dorosłych"],
+  Mature: [-15, "treści dla dorosłych"], Gore: [-8, "dużo krwi"], Violent: [-4, ""], "Psychological Horror": [-7, ""], Politics: [-10, "polityka"], Political: [-10, "polityka"], "Story Rich": [-4, ""], Programming: [-15, "programowanie"], Typing: [-10, ""], Solitaire: [-15, "karty"],
+};
+const IDEAS = [
+  ["absurdalnie wielka liczba", /\b(million|billion|trillion|quadrillion|quintillion)s?\b|\b\d{1,3}(?:[ ,.]\d{3}){2,}\b/], ["planeta, ocean, kosmos", /\b(planets?|earth|moon|sun|asteroids?|ocean)\b/], ["hordy, zombie, szkielety", /\b(skeletons?|zombies?|hordes?|undead|swarms?|mosquito\w*)\b/], ["kopanie", /\b(dig|digging|dug|hole|mine|mining|shovel)\b/], ["sprzątanie", /\b(clean\w*|tidy\w*|scrub\w*|vacuum\w*|wash\w*|sweep\w*|trash|junk)\b/],
+  ["niszczenie", /\b(smash\w*|shred\w*|crush\w*|destroy\w*|demolish\w*|peel\w*|crack\w*)\b/], ["jedzenie", /\b(eat\w*|devour\w*|swallow\w*|hungry|drink\w*)\b/], ["zbieranie plonów", /\b(harvest\w*|farm\w*|crops?|grass|pick\w*)\b/], ["budowanie", /\b(build\w*|tycoon)\b/],
+];
+const BANNED = /\b(shit\w*|fuck\w*|sex\w*|drugs?|cocaine|weed|alcohol|beer|wine|vodka|casino|gambl\w*|slot machines?|boob\w*|erotic|suicid\w*)\b/;
+
+/** 0–100 i powody. Bez tagów (gry spoza Steama) liczy się sam temat. */
+export function fit(g, names) {
+  const text = `${g.name} ${g.ed || g.desc || ""}`.toLowerCase(), good = [], bad = [];
+  let sum = 0;
+  const note = (points, name) => { sum += points; if (name) (points > 0 ? good : bad).push([Math.abs(points), name]); };
+  const ideas = IDEAS.filter(([, pattern]) => pattern.test(text));
+  ideas.forEach(([name], index) => note(index < 3 ? 7 : 0, name));
+  for (const tag of g.tags ?? []) { const found = TAGS[names[tag]?.[1]]; if (found) note(...found); }
+  if (BANNED.test(text)) note(-35, "słowa lub tematy, których Roblox zabrania");
+  const pick = list => [...new Map(list.sort((a, b) => b[0] - a[0]).map(([, name]) => [name, 1])).keys()].slice(0, 4);
+  const raw = (g.tags ?? []).length ? 100 / (1 + Math.exp(-(sum - 8) / 16)) : Math.min(78, 30 + sum * 2), score = BANNED.test(text) ? Math.min(40, raw) : raw;
+  return { fit: Math.max(0, Math.round(score)), good: pick(good), bad: pick(bad).slice(0, 2) };
+}
+
+/* ---------- czego szukać ---------- */
+
+const STOP = new Set("a an the of and or to in on for with your you is are it its this that from by as at be into up out all will can one no not more my me we our i s t re ll ve u game games demo incremental idle idler clicker simulator sim simulation about how they their them most than then so just get make made play player players new free online co op coop first person short cozy relaxing small big huge upgrades upgrade unlock build start tiny until every each through over while have has who what where when which there here only own even ever never alone friends friend solo down click progression progress numbers number grow earn money collect endless active world experience adventure before throughout entire comes come put size bigger feel freely going".split(" "));
+const HUGE = /^(million|billion|trillion|quadrillion|quintillion|hundred|thousand|infinite)s?$|^\d{3,}$/;
+const PLAIN = new Set(["simulator", "tycoon", "incremental", "clicker", "game", "obby", "rng", "upd", "update", "new", "roleplay", "event", "beta", "alpha", "anomaly", "the"]);
+const stem = word => { for (const end of ["ations", "ation", "ingly", "ings", "ing", "ies", "ers", "er", "es", "ed", "s"]) if (word.endsWith(end) && word.length - end.length >= 3) return word.slice(0, -end.length) + (end === "ies" ? "y" : ""); return word; };
+const words = text => text.toLowerCase().replace(/['’]s?\b/g, "").replace(/(\d)[,.](?=\d{3})/g, "$1").match(/[a-z]+|\d+/g) ?? [];
+const useful = text => words(text).filter(word => word.length > 2 && !STOP.has(word) && !HUGE.test(word) && !/^\d/.test(word));
+
+let rare = null;       // jak często słowo pada w opisach wszystkich incrementali
+export function learn(games) {
+  const seen = new Map();
+  for (const g of games) for (const word of new Set(useful(`${g.name} ${g.ed || ""}`).map(stem))) seen.set(word, (seen.get(word) ?? 0) + 1);
+  rare = { seen, all: Math.max(50, games.length) };
+}
+/** Najważniejsze słowa pomysłu: te z nazwy liczą się potrójnie, a słowa częste w każdej grze prawie wcale. */
+export function essence(name, text = "") {
+  const title = useful(name), score = new Map();
+  const add = (word, weight) => { const key = stem(word), old = score.get(key) ?? [0, word]; score.set(key, [old[0] + weight, old[1]]); };
+  title.forEach(word => add(word, 3));
+  useful(text).forEach(word => add(word, 1));
+  const weight = key => { const n = rare?.seen.get(key) ?? 0; return n > 1 ? Math.log(rare.all / (1 + n)) : 3; };
+  const top = [...score].map(([key, [times, word]]) => ({ key, word, w: times * weight(key) })).sort((a, b) => b.w - a.w).slice(0, 6), own = new Set(title.map(stem));
+  // Nazwa wymyślona (np. „SCRAPSCRAP”) nic nie mówi o grze, wtedy liczą się słowa z opisu.
+  const told = new Set(useful(text).map(stem)), real = key => !text || told.has(key) || (rare?.seen.get(key) ?? 0) > 1;
+  const core = top.slice(0, 4).filter(item => own.has(item.key) && real(item.key)), rest = top.filter(item => !own.has(item.key));
+  return { top: core.length ? top : [...rest, ...top.filter(item => own.has(item.key))], core: core.length ? core.slice(0, 3) : rest.slice(0, 2), title: [...own], huge: words(name).some(word => HUGE.test(word)) };
+}
+function phrases(name, idea) {
+  const title = name.replace(/\bdemo\b/gi, "").replace(/[^\p{L}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim(), [one, two] = idea.top;
+  return [...new Set([title, one && two ? `${one.word} ${two.word}` : "", one ? `${one.word} ${idea.huge ? "million" : "simulator"}` : ""].filter(Boolean).map(text => text.toLowerCase().slice(0, 50)))];
+}
+
+/** 2: ten sam pomysł, 1: podobny, 0: coś innego. */
+export function alike(idea, name, text = "") {
+  const plain = name.replace(/\[[^\]]*\]|\([^)]*\)/g, " "), all = words(plain), own = new Set(all.filter(word => word.length > 2 && !STOP.has(word) && !HUGE.test(word)).map(stem).filter(word => !PLAIN.has(word))), huge = all.some(word => HUGE.test(word)), told = new Set(useful(text.slice(0, 700)).map(stem));
+  const total = idea.core.reduce((sum, item) => sum + item.w, 0) || 1, hit = idea.core.filter(item => own.has(item.key)), extra = [...own].filter(word => !idea.top.some(item => item.key === word)).length, more = idea.top.filter(item => !hit.includes(item) && (own.has(item.key) || told.has(item.key))).length;
+  if (idea.title.length && idea.title.every(key => own.has(key)) && extra + more <= 6 && own.size - idea.title.length <= 1 && (!idea.huge || huge || idea.title.length > 1)) return 2;
+  if (!hit.length) return 0;
+  const cover = hit.reduce((sum, item) => sum + item.w, 0) / total;
+  if (idea.core.length > 1) return cover > 0.99 && extra <= 2 ? 2 : cover + more * 0.2 >= 0.75 ? 1 : 0;
+  // Pomysł opisany jednym słowem (np. „crack”) musi mieć jeszcze drugie potwierdzenie.
+  if (idea.huge ? huge && extra <= 2 : extra === 0 || (more >= 2 && extra <= 2)) return 2;
+  return more >= 1 && extra <= 3 ? 1 : 0;
+}
+
+/* ---------- co już jest na Robloksie ---------- */
+
+async function search(text) {
+  const answer = await get(`${SEARCH}/search-api/omni-search?searchQuery=${encodeURIComponent(text)}&pageToken=&sessionId=${session}&pageType=all`, { tries: 2 });
+  return (answer?.searchResults ?? []).filter(group => group.contentGroupType === "Game").flatMap(group => group.contents ?? []).filter(item => item.universeId && !item.isSponsored);
+}
+async function facts(ids) {
+  const found = new Map();
+  for (let i = 0; i < ids.length; i += 50) for (const item of (await get(`${GAMES}/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { tries: 2 }))?.data ?? []) found.set(item.id, item);
+  return found;
+}
+export async function icons(list) {
+  const need = list.filter(item => !item.img);
+  for (let i = 0; i < need.length; i += 50) {
+    const answer = await get(`${PICTURES}/v1/games/icons?universeIds=${need.slice(i, i + 50).map(item => item.id).join(",")}&size=150x150&format=Webp&isCircular=false`, { tries: 2 }).catch(() => null);
+    for (const picture of answer?.data ?? []) for (const item of need) if (item.id === picture.targetId && picture.imageUrl) item.img = picture.imageUrl;
+  }
+}
+/** wolne: nikt w nic takiego nie gra. start: są próby, ale bez większej publiczności. uwaga: podobna gra ma już tłum. zajete: ten sam pomysł ma co najmniej 300 graczy. */
+export function verdict(found) {
+  const same = Math.max(-1, ...found.filter(item => item.near === 2).map(item => item.playing)), similar = Math.max(0, ...found.filter(item => item.near === 1).map(item => item.playing));
+  return same >= 300 ? "zajete" : similar >= 500 ? "uwaga" : same >= 0 || similar >= 30 ? "start" : "wolne";
+}
+/** Gra, którą warto wymienić z nazwy: przy „zajete” ten sam pomysł, poza tym po prostu największa. */
+export const rival = rb => { const pool = rb?.status === "zajete" ? rb.list.filter(item => item.near === 2) : rb?.list ?? []; return [...pool].sort((a, b) => b.playing - a.playing)[0] ?? null; };
+/** Sprawdza pomysł. Poprzedni wynik daje datę pierwszego zauważenia i historię graczy. */
+export async function check(name, text, before = null, now = Date.now()) {
+  const idea = essence(name, text), asked = phrases(name, idea), seen = new Map();
+  let answers = 0;
+  for (const phrase of asked) try { for (const item of await search(phrase)) if (!seen.has(item.universeId)) seen.set(item.universeId, item); answers++; } catch (error) { log("Roblox, wyszukiwarka:", error); }
+  if (!answers) return before;
+  const first = [...seen.values()].map(item => ({ item, near: alike(idea, item.name, item.description) })).filter(({ item, near }) => near || idea.core.some(word => words(item.name).map(stem).includes(word.key))).sort((a, b) => b.near - a.near || b.item.playerCount - a.item.playerCount).slice(0, 45);
+  const real = await facts(first.map(({ item }) => item.universeId)).catch(() => new Map());
+  const found = first.map(({ item }) => { const more = real.get(item.universeId); return { id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: more?.playing ?? item.playerCount ?? 0, visits: more?.visits ?? null, created: Date.parse(more?.created) || 0, near: alike(idea, item.name, more?.description ?? item.description) }; })
+    .filter(item => item.near).sort((a, b) => b.near - a.near || b.playing - a.playing || (b.visits ?? 0) - (a.visits ?? 0));
+  const list = [...found.filter(item => item.near === 2).slice(0, 6), ...found.filter(item => item.near === 1).slice(0, 4)], old = new Map((before?.list ?? []).map(item => [item.id, item]));
+  for (const item of list) item.img = old.get(item.id)?.img;
+  await icons(list);
+  const top = list.find(item => item.near === 2)?.playing ?? 0;
+  return { at: now, status: verdict(list), list, copies: found.filter(item => item.near === 2).length, q: asked[0], h: [...(before?.h ?? []).filter(([time]) => now - time < 30 * DAY), [now, top]].slice(-250), known: [...new Set([...(before?.known ?? []), ...found.filter(item => item.near === 2).map(item => item.id)])].slice(-200) };
+}
+export const checkMany = (jobs, width = 3) => each(jobs, width, job => job());

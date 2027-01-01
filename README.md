@@ -16,6 +16,19 @@ GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut. Progra
 | Starsza gra wraca | 3 razy więcej recenzji niż zwykle albo blisko 2 razy więcej graczy niż wczoraj o tej porze |
 | Przed premierą | 300 graczy w demie albo czołówka list życzeń |
 
+## Roblox
+
+Każda gra dostaje ocenę 0–100, czy da się ją zrobić na Robloksie (tagi ze Steama i temat). Dla gier z oceną od 50 program szuka podobnych w publicznej wyszukiwarce Robloksa i zapisuje ich graczy, wizyty i datę powstania.
+
+| Wynik | Znaczenie |
+| --- | --- |
+| Wolne | nie ma podobnej gry z co najmniej 30 graczami |
+| Są próby | ten sam pomysł ma mniej niż 300 graczy |
+| Podobna gra | gra tylko podobna ma co najmniej 500 graczy |
+| Zajęte | ten sam pomysł ma co najmniej 300 graczy |
+
+Własne pomysły i gry oznaczone „Chcę to zrobić” są sprawdzane co godzinę, a o nowych podobnych grach przychodzi powiadomienie.
+
 ## Prywatność
 
 Repozytorium jest publiczne. Dane telefonów i ustawienia leżą w gałęzi `stan` zaszyfrowane (AES-256-GCM). Klucz znają tylko sekret `RADAR_KLUCZ` i telefon właściciela. Tak samo zaszyfrowane są zgłoszenia (Issues), którymi telefon przesyła ustawienia. Program czyta tylko zgłoszenia właściciela i zaraz je zamyka.

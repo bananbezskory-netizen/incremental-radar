@@ -36,8 +36,10 @@ export function judge(g, now = Date.now()) {
   const { early, strong, huge } = THRESHOLDS;
 
   if (g.soon || !g.rel || g.rel > now) {
-    const p = g.demoPlayers ?? 0;
-    if (p >= early.demo) raise(p >= strong.demo ? 2 : 1, `${gamers(p)} w demo`);
+    // Na Robloksie wygrywają ci, którzy zaczynają już przy demie, dlatego dla pasujących gier próg jest niższy.
+    const p = g.demoPlayers ?? 0, low = g.fit >= 65 ? 100 : early.demo, fresh = g.demo24 ?? 0;
+    if (fresh >= 20) raise(fresh >= 50 ? 2 : 1, `demo dostało ${reviews(fresh)} w ostatnie 24 h`);
+    if (p >= low) raise(p >= strong.demo ? 2 : 1, `${gamers(p)} w demo`);
     if (g.wish && g.wish <= early.wish) raise(1, `${g.wish}. miejsce na listach życzeń wśród incrementali`);
     if (g.wish && g.wishBefore && g.wishBefore - g.wish >= 20 && g.wish <= 50) raise(1, `skok na listach życzeń z ${g.wishBefore}. na ${g.wish}. miejsce w tydzień`);
     return { level, why, grow: null };

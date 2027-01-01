@@ -76,6 +76,18 @@ export async function cards(ids) {
   return found;
 }
 
+/** Angielskie opisy. Po nich rozpoznaję pomysł na grę i szukam podobnych na Robloksie. */
+export async function english(ids) {
+  const found = new Map(), packs = [];
+  for (let i = 0; i < ids.length; i += 100) packs.push(ids.slice(i, i + 100));
+  await each(packs, 3, async pack => {
+    const input = { ids: pack.map(appid => ({ appid })), context: { language: "english", country_code: "US" }, data_request: { include_basic_info: true } };
+    const answer = await get(`${API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`);
+    for (const item of answer?.response?.store_items ?? []) if (item.success === 1 && item.appid) found.set(item.appid, unescape(item.basic_info?.short_description ?? "").replace(/\s+/g, " ").trim());
+  });
+  return found;
+}
+
 /** Ilu ludzi gra w tej chwili. null oznacza, że Steam nie podaje tej liczby (np. gra przed premierą). */
 export async function players(id) {
   const answer = await get(`${API}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${id}`);
