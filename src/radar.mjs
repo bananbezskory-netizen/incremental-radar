@@ -23,7 +23,7 @@ async function check() {
   fs.rmSync(SITE, { recursive: true, force: true });
   fs.cpSync("docs", SITE, { recursive: true });
   fs.mkdirSync(path.join(SITE, "gra"), { recursive: true });
-  const view = overview(), ids = new Set([...view.chances, ...view.hot, ...view.upcoming, ...view.steady].map(g => g.id).concat(view.themes.flatMap(t => t.games), view.alerts.map(a => a.game), settings.watch).filter(Boolean));
+  const view = overview(), ids = new Set(view.chances.map(g => g.id).concat(view.themes.flatMap(t => t.games), view.alerts.map(a => a.game), settings.watch).filter(Boolean));
   await each([...ids], 4, async id => { const card = await details(id); if (card) fs.writeFileSync(path.join(SITE, "gra", `${id}.json`), JSON.stringify(card)); });
   fs.writeFileSync(path.join(SITE, "dane.json"), JSON.stringify(view));
   if (ready) {
@@ -32,7 +32,7 @@ async function check() {
   }
   keep();
   pack();
-  log(`Strona: ${view.hot.length} gier w ruchu, ${view.upcoming.length} przed premierą, ${ids.size} kart. ${scan.error}`);
+  log(`Strona: ${view.chances.length} okazji, ${ids.size} kart. ${scan.error}`);
 }
 await (process.argv[2] === "wyslij" ? sendAll() : check());
 process.exit(0);

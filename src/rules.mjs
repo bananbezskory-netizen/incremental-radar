@@ -63,6 +63,18 @@ export function judge(g, now = Date.now()) {
   return { level, why, grow };
 }
 
+/**
+ * Okazja na Roblox według zasad właściciela: pasuje, ma podaną dokładną datę premiery albo wyszła najwyżej 30 dni temu i naprawdę jest teraz na topie.
+ * O tym, czy na Robloksie nie ma już dużej podobnej gry, decyduje osobno wynik z roblox.mjs.
+ */
+export function timely(g, now = Date.now()) {
+  if (!(g.fit >= 60) || !g.rel) return false;
+  const days = (g.rel - now) / DAY;
+  if (g.soon || g.rel > now) return Boolean(g.exact) && days < 120 && (g.demoPlayers >= 150 || g.demo24 >= 15 || (g.wish <= 10 && days < 60));
+  return days > -30 && !(g.n >= 20 && g.pos < 65) && (g.level > 0 || (g.players >= 300 && g.r24 >= 15) || g.players >= 1000);
+}
+export const isChance = (g, now = Date.now()) => timely(g, now) && Boolean(g.rb) && g.rb.status !== "zajete";
+
 /** Siła rozpędu do układania listy: świeże recenzje i gracze (1 recenzja dziennie to zwykle około 60 graczy). */
 export function momentum(g, now = Date.now()) {
   if (g.soon || g.rel > now) return (g.demoPlayers ?? 0) / 60 + (g.wish ? Math.max(0, 40 - g.wish) : 0);

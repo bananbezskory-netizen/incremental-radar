@@ -1,19 +1,19 @@
 name: Radar
 
 on:
+  # Każde sprawdzenie samo zamawia następne (zadanie „nastepne”). Harmonogram to zapas na wypadek przerwania łańcucha,
+  # bo GitHub pomija dużą część uruchomień z harmonogramu.
   schedule:
-    # GitHub pomija część uruchomień, dlatego próbuję co 5 minut, a krok „Czy już pora” przepuszcza jedno na kwadrans.
     - cron: "3-59/5 * * * *"
   workflow_dispatch:
+    inputs:
+      lancuch:
+        description: "Uruchomione przez poprzednie sprawdzenie"
+        default: "nie"
   push:
     branches: [dane]
   issues:
     types: [opened]     # telefon wysyła polecenia jako zaszyfrowane zgłoszenia
-
-# Zawsze działa tylko jedno sprawdzenie naraz.
-concurrency:
-  group: radar
-  cancel-in-progress: false
 
 permissions:
   contents: write      # zapis stanu w gałęzi „stan”
@@ -28,6 +28,12 @@ jobs:
     if: github.event_name != 'issues' || github.event.issue.user.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    # Zawsze działa tylko jedno sprawdzenie naraz.
+    concurrency:
+      group: radar
+      cancel-in-progress: false
+    outputs:
+      dalej: ${{ steps.pora.outputs.dalej }}
     environment:
       name: github-pages
     steps:
@@ -42,7 +48,7 @@ jobs:
         id: pora
         run: |
           minely=$(( $(date +%s) - $(jq -r '((.quickAt // 0) / 1000 | floor)' dane/gry.json 2>/dev/null || echo 0) ))
-          if [ "${{ github.event_name }}" = schedule ] && [ "$minely" -lt 780 ]; then echo "Ostatnie sprawdzenie było $minely s temu, kończę."; echo "czekaj=tak" >> "$GITHUB_OUTPUT"; fi
+          if { [ "${{ github.event_name }}" = schedule ] || [ "${{ inputs.lancuch }}" = tak ]; } && [ "$minely" -lt 690 ]; then echo "Ostatnie sprawdzenie było $minely s temu, kończę."; echo "czekaj=tak" >> "$GITHUB_OUTPUT"; else echo "dalej=tak" >> "$GITHUB_OUTPUT"; fi
 
       - name: Odbierz polecenia z telefonu
         if: steps.pora.outputs.czekaj != 'tak'
@@ -56,7 +62,7 @@ jobs:
           RADAR_ZGLOSZENIA: ${{ runner.temp }}/zgloszenia.json
           RADAR_KLUCZ: ${{ secrets.RADAR_KLUCZ }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: node program/radar.mjs sprawdz ${{ github.event_name == 'workflow_dispatch' && 'pelne' || '' }}
+        run: node program/radar.mjs sprawdz ${{ github.event_name == 'workflow_dispatch' && inputs.lancuch != 'tak' && 'pelne' || '' }}
 
       - uses: actions/upload-pages-artifact@v4
         if: steps.pora.outputs.czekaj != 'tak'
@@ -93,8 +99,22 @@ jobs:
 
       - name: Podtrzymaj harmonogram
         # GitHub wyłącza harmonogram po 60 dniach bez zmian w repozytorium. Ponowne włączenie liczy ten czas od nowa.
-        if: github.event_name == 'schedule' && steps.pora.outputs.czekaj != 'tak'
+        if: steps.pora.outputs.czekaj != 'tak'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/radar.yml/enable"
+
+  nastepne:
+    # Środowisko „przerwa” ma ustawione 13 minut oczekiwania. W tym czasie żaden komputer GitHuba nie pracuje.
+    needs: sprawdz
+    if: always() && needs.sprawdz.outputs.dalej == 'tak'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment:
+      name: przerwa
+    steps:
+      - name: Zamów następne sprawdzenie
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: for i in 1 2 3; do gh workflow run radar.yml --repo "${{ github.repository }}" --ref "${{ github.event.repository.default_branch }}" -f lancuch=tak && exit 0; sleep 10; done; exit 1

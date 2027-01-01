@@ -6487,6 +6487,7 @@ async function cards(ids) {
         tags: item.tagids ?? [],
         rel: (item.release?.steam_release_date ?? 0) * 1e3,
         soon: Boolean(item.is_coming_soon || item.release?.is_coming_soon),
+        exact: !(item.is_coming_soon || item.release?.is_coming_soon) || item.release?.coming_soon_display === "date_full",
         n: reviews2.review_count ?? 0,
         pos: reviews2.percent_positive ?? 0,
         img: image(item.assets, "header"),
@@ -7727,7 +7728,7 @@ function unlock(text, purpose) {
 }
 
 // src/settings.mjs
-var defaults = { vapid: null, only_strong: false, upcoming: true, outside: false, roblox_only: true, ideas: [], watch: [], devices: [], done: [] };
+var defaults = { vapid: null, upcoming: true, outside: false, ideas: [], watch: [], devices: [], done: [] };
 function read() {
   const saved = load("prywatne.json", null);
   if (!ready || !saved) return {};
@@ -7800,6 +7801,7 @@ import { randomUUID } from "node:crypto";
 var SEARCH = process.env.IR_RB_SEARCH || "https://apis.roblox.com";
 var GAMES = process.env.IR_RB_GAMES || "https://games.roblox.com";
 var PICTURES = process.env.IR_RB_PICTURES || "https://thumbnails.roblox.com";
+var DAY = 864e5;
 var session = randomUUID();
 var limit = { until: 0, next: {}, refused: 0, asked: 0, why: {} };
 var start = (ms) => Object.assign(limit, { until: Date.now() + ms, next: {}, refused: 0, asked: 0, why: {}, note: "" });
@@ -8002,14 +8004,19 @@ async function readCharts() {
   Object.assign(charts, { list: [...all.values()], rising: (answer.sorts.find((sort) => sort.sortId === "up-and-coming")?.games ?? []).filter((item) => !item.isSponsored).slice(0, 20).map((item) => ({ id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: item.playerCount ?? 0 })), at: Date.now() });
   await icons(charts.rising);
 }
-function verdict(found) {
-  const same = Math.max(-1, ...found.filter((item) => item.near === 2).map((item) => item.playing)), similar = Math.max(0, ...found.filter((item) => item.near === 1).map((item) => item.playing));
-  return same >= 300 ? "zajete" : similar >= 500 ? "uwaga" : same >= 0 || similar >= 30 ? "start" : "wolne";
+var TAKEN = 500;
+function verdict(list2, peak = 0) {
+  const top = Math.max(peak, ...list2.map((item) => item.playing), 0);
+  return top > TAKEN ? "zajete" : top >= 30 || list2.some((item) => item.near === 2) ? "start" : "wolne";
 }
-var rival = (rb) => {
-  const pool = rb?.status === "zajete" ? rb.list.filter((item) => item.near === 2) : rb?.list ?? [];
-  return [...pool].sort((a, b) => b.playing - a.playing)[0] ?? null;
-};
+function settle(rb) {
+  if (!rb) return rb;
+  const now = Date.now(), recent = (rb.h ?? []).filter(([time]) => now - time < 14 * DAY);
+  rb.peak = Math.max(0, ...recent.map(([, top]) => top), ...rb.list.map((item) => item.playing));
+  rb.status = verdict(rb.list, rb.peak);
+  return rb;
+}
+var rival = (rb) => [...rb?.list ?? []].sort((a, b) => b.playing - a.playing)[0] ?? null;
 async function check(name, text, before = null, now = Date.now(), thorough = false) {
   const idea = essence(name, text), asked = phrases(name, idea), turn = before?.turn ?? 0, seen = /* @__PURE__ */ new Map();
   let answers = 0;
@@ -8029,13 +8036,13 @@ async function check(name, text, before = null, now = Date.now(), thorough = fal
   }).filter((item) => item.near).sort((a, b) => b.near - a.near || b.playing - a.playing || (b.visits ?? 0) - (a.visits ?? 0));
   const list2 = [...found.filter((item) => item.near === 2).slice(0, 7), ...found.filter((item) => item.near === 1).slice(0, 5)];
   await icons(list2);
-  return { at: answers ? now : before.at, turn: thorough ? asked.length : turn + (answers ? 1 : 0), status: verdict(list2), list: list2, q: asked[0], known: [.../* @__PURE__ */ new Set([...before?.known ?? [], ...found.filter((item) => item.near === 2).map((item) => item.id)])].slice(-200) };
+  const h = [...(before?.h ?? []).filter(([time]) => now - time < 14 * DAY), [now, Math.max(0, ...list2.map((item) => item.playing))]].slice(-200), peak = Math.max(...h.map(([, top]) => top));
+  return { at: answers ? now : before.at, turn: thorough ? asked.length : turn + (answers ? 1 : 0), status: verdict(list2, peak), peak, h, list: list2, q: asked[0], known: [.../* @__PURE__ */ new Set([...before?.known ?? [], ...found.filter((item) => item.near === 2).map((item) => item.id)])].slice(-200) };
 }
 var checkMany = (jobs, width = 3) => each(jobs, width, (job) => job());
 
 // src/rules.mjs
-var DAY = 864e5;
-var LEVELS = ["", "wczesny", "mocny", "eksplozja"];
+var DAY2 = 864e5;
 var THRESHOLDS = { early: { r3: 10, r24: 30, players: 300, demo: 300, wish: 15 }, strong: { r3: 20, r24: 60, players: 1500, demo: 1e3 }, huge: { r24: 300, players: 5e3 } };
 var plural = (n, one2, few, many) => n === 1 ? one2 : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? few : many;
 var number = (n) => Math.round(n).toLocaleString("pl-PL").replace(/\u00a0/g, " ").replace(/^(\d)(\d{3})$/, "$1 $2");
@@ -8046,13 +8053,13 @@ var median = (list2) => {
   return sorted.length ? sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2 : 0;
 };
 function usual(daily2, now) {
-  const today = Math.floor(now / DAY) * DAY, past = daily2.filter(([day]) => day < today - DAY).slice(-7).map(([, up, down]) => up + down);
+  const today = Math.floor(now / DAY2) * DAY2, past = daily2.filter(([day]) => day < today - DAY2).slice(-7).map(([, up, down]) => up + down);
   return past.length >= 4 ? median(past) : null;
 }
 function yesterday(history, now) {
   let best = null, gap = 2 * 36e5;
   for (const [time, count] of history) {
-    const off = Math.abs(now - DAY - time);
+    const off = Math.abs(now - DAY2 - time);
     if (count !== null && off <= gap) {
       gap = off;
       best = count;
@@ -8061,11 +8068,11 @@ function yesterday(history, now) {
   return best;
 }
 function since(release, now) {
-  const days = Math.floor((now + 36e5) / DAY) - Math.floor((release + 36e5) / DAY);
+  const days = Math.floor((now + 36e5) / DAY2) - Math.floor((release + 36e5) / DAY2);
   return days <= 0 ? "premiera dzisiaj" : days === 1 ? "dzień po premierze" : days < 60 ? `${days} dni po premierze` : days < 700 ? `${Math.round(days / 30.4)} mies. po premierze` : `${Math.round(days / 365)} lat po premierze`;
 }
 function judge(g, now = Date.now()) {
-  const age = (now - g.rel) / DAY, why = [];
+  const age = (now - g.rel) / DAY2, why = [];
   let level = 0;
   const raise = (to, text) => {
     level = Math.max(level, to);
@@ -8098,9 +8105,16 @@ function judge(g, now = Date.now()) {
   if (level && p && !why.some((text) => text.includes("gracz"))) why.push(`${gamers(p)} teraz`);
   return { level, why, grow };
 }
+function timely(g, now = Date.now()) {
+  if (!(g.fit >= 60) || !g.rel) return false;
+  const days = (g.rel - now) / DAY2;
+  if (g.soon || g.rel > now) return Boolean(g.exact) && days < 120 && (g.demoPlayers >= 150 || g.demo24 >= 15 || g.wish <= 10 && days < 60);
+  return days > -30 && !(g.n >= 20 && g.pos < 65) && (g.level > 0 || g.players >= 300 && g.r24 >= 15 || g.players >= 1e3);
+}
+var isChance = (g, now = Date.now()) => timely(g, now) && Boolean(g.rb) && g.rb.status !== "zajete";
 function momentum(g, now = Date.now()) {
   if (g.soon || g.rel > now) return (g.demoPlayers ?? 0) / 60 + (g.wish ? Math.max(0, 40 - g.wish) : 0);
-  const age = (now - g.rel) / DAY, extra = Math.max(0, (g.r3 ?? 0) * 8 - (g.r24 ?? 0)) / 2;
+  const age = (now - g.rel) / DAY2, extra = Math.max(0, (g.r3 ?? 0) * 8 - (g.r24 ?? 0)) / 2;
   return ((g.r24 ?? 0) + extra + Math.min(g.players ?? 0, 6e3) / 60) * (age <= 2 ? 1.5 : age <= 7 ? 1.25 : age <= 14 ? 1 : 0.7) * (g.pos && g.pos < 50 ? 0.6 : 1);
 }
 var THEMES = [
@@ -8133,7 +8147,7 @@ function themes(hot, all, names) {
 
 // src/market.mjs
 var HOUR = 36e5;
-var DAY2 = 24 * HOUR;
+var DAY3 = 24 * HOUR;
 function shout(rb) {
   if (!rb) return "";
   const top = rival(rb);
@@ -8141,17 +8155,19 @@ function shout(rb) {
   if (rb.status === "start") return top.playing < 5 ? "Na Robloksie są tylko kopie bez graczy." : `Na Robloksie najlepsza podobna ma ${gamers(top.playing)}.`;
   return `Na Robloksie już jest: ${top.name} (${gamers(top.playing)}).`;
 }
+var worth = (item, own, now = Date.now()) => own?.fit >= 58 && item.rank <= 10 && (!item.added || now - item.added < 30 * DAY3);
 function news(before, after, now) {
   if (!before) return null;
-  const old = new Set(before.known ?? []), fresh2 = after.list.find((item) => item.near === 2 && !old.has(item.id) && item.playing >= 15 && now - item.created < 30 * DAY2);
+  const old = new Set(before.known ?? []), fresh2 = after.list.find((item) => item.near === 2 && !old.has(item.id) && item.playing >= 15 && now - item.created < 30 * DAY3);
   if (["wolne", "start"].includes(before.status) && after.status === "zajete") return { title: "Ktoś zajął Twój pomysł", item: after.list[0] };
   return fresh2 ? { title: "Nowa podobna gra na Robloksie", item: fresh2 } : null;
 }
 var tell = (found, name, game) => notify({ title: found.title, body: `${found.item.name}: ${gamers(found.item.playing)} teraz. Pilnujesz pomysłu „${name}”.`, game, url: `https://www.roblox.com/games/${found.item.place}`, level: 2 });
 async function scout(games, outside2, out, now, quick) {
+  for (const entry of [...games, ...Object.values(out), ...settings.ideas]) settle(entry.rb);
   const begun = Date.now(), watch = new Set(settings.watch), jobs = [];
   const wait = (g) => watch.has(g.id) ? 50 * 6e4 : g.rb?.status === "zajete" ? 8 * HOUR : 3 * HOUR;
-  const due = games.filter((g) => !g.parent && (watch.has(g.id) || g.fit >= 50 && lively(g, now)) && (!g.rb || !quick && now - g.rb.at > wait(g) || quick && g.rb.turn < 3)), urgent = (g) => (!g.rb && g.level > 0 ? 4 : 0) + (watch.has(g.id) ? 2 : 0) + (!g.rb ? 1 : 0);
+  const due = games.filter((g) => !g.parent && (watch.has(g.id) || timely(g, now)) && (!g.rb || !quick && now - g.rb.at > wait(g) || quick && g.rb.turn < 3)), urgent = (g) => (!g.rb && g.level > 0 ? 4 : 0) + (watch.has(g.id) ? 2 : 0) + (!g.rb ? 1 : 0);
   due.sort((a, b) => urgent(b) - urgent(a) || (a.rb?.at ?? 0) - (b.rb?.at ?? 0) || b.fit * (b.mom + 10) - a.fit * (a.mom + 10));
   for (const idea of settings.ideas.filter((item) => !item.rb || !quick && now - item.rb.at > 50 * 6e4)) jobs.push(async () => {
     const before = idea.rb, after = await check(idea.text, "", before, now, !before);
@@ -8169,7 +8185,7 @@ async function scout(games, outside2, out, now, quick) {
   });
   if (!quick) for (const item of outside2.filter((entry) => !entry.steam && out[entry.key])) {
     const own = Object.assign(out[item.key], fit({ name: item.name, desc: item.desc }, {}));
-    if (own.fit >= 44 && (!own.rb || now - own.rb.at > 6 * HOUR)) jobs.push(async () => {
+    if (worth(item, own, now) && (!own.rb || now - own.rb.at > 6 * HOUR)) jobs.push(async () => {
       own.rb = await check(item.name, item.desc, own.rb, now) ?? own.rb;
     });
   }
@@ -8188,7 +8204,7 @@ async function scout(games, outside2, out, now, quick) {
 
 // src/engine.mjs
 var HOUR2 = 36e5;
-var DAY3 = 24 * HOUR2;
+var DAY4 = 24 * HOUR2;
 var db = load("gry.json", { games: {}, alerts: [], tags: {}, tagsAt: 0, started: 0, lists: {} });
 db.out ??= {};
 Object.assign(outside, db.outside ?? {});
@@ -8224,7 +8240,7 @@ async function readLists(quick) {
         for (let page = 0; page < 14; page++) {
           const part = await search({ sort_by: "Released_DESC", category1: 998 }, page * 100);
           released.push(...part);
-          if (part.length < 90 || part.at(-1).date && now - part.at(-1).date > 46 * DAY3) break;
+          if (part.length < 90 || part.at(-1).date && now - part.at(-1).date > 46 * DAY4) break;
         }
       })()
     ]);
@@ -8235,14 +8251,14 @@ async function readLists(quick) {
 function wantsPlayers(g, now, quick) {
   if (g.soon || g.parent || g.rel > now) return false;
   const age = now - g.rel, last = g.pAt ?? 0;
-  if (quick) return age < 3 * DAY3 || g.level > 0 || g.r24 >= 8;
-  if (age < 4 * DAY3 || g.level > 0 || (g.players ?? 99) >= 40) return true;
+  if (quick) return age < 3 * DAY4 || g.level > 0 || g.r24 >= 8;
+  if (age < 4 * DAY4 || g.level > 0 || (g.players ?? 99) >= 40) return true;
   if (g.n < 5) return now - last > 24 * HOUR2;
   return now - last > 5 * HOUR2;
 }
 function wantsReviews(g, now) {
   if (g.soon || g.parent || g.n < 5 || g.rel > now) return false;
-  if (now - g.rel > 60 * DAY3 && !g.top && !(g.level > 0)) return false;
+  if (now - g.rel > 60 * DAY4 && !g.top && !(g.level > 0)) return false;
   return g.n !== g.nAt || (g.r24 ?? 0) > 0 && now - (g.rAt ?? 0) > 2 * HOUR2;
 }
 var clean = (text) => text.replace(new RegExp("\\p{Extended_Pictographic}|\\uFE0F", "gu"), "").replace(/\s+/g, " ").trim();
@@ -8255,31 +8271,34 @@ function summary(g) {
   return `${tags ? `${tags[0].toUpperCase()}${tags.slice(1)}. ` : ""}${clean(g.desc)}`;
 }
 var short = (rb) => rb ? { status: rb.status, name: rival(rb)?.name ?? "", playing: rival(rb)?.playing ?? 0 } : null;
-var TITLES = ["", "Wczesny sygnał", "Wybija się", "Eksplozja"];
 async function raiseAlerts(now, quiet) {
-  const due = [];
-  for (const g of list()) {
-    if (!g.level || g.parent) continue;
-    const key = g.soon || g.rel > now ? "przed" : "gra", before = g.alerted[key] ?? { level: 0, at: 0 }, old = now - before.at > 45 * DAY3;
-    if (g.level <= before.level && !old) continue;
-    g.alerted[key] = { level: g.level, at: now };
-    due.push(g);
-  }
-  due.sort((a, b) => b.level - a.level || b.mom - a.mom);
-  const free = (g) => g.fit >= 75 && ["wolne", "start"].includes(g.rb?.status);
-  const wanted = quiet ? [] : due.filter((g) => (!settings.roblox_only || g.fit >= 55) && (!settings.only_strong || g.level >= 2 || free(g)) && (settings.upcoming || !(g.soon || g.rel > now)));
-  wanted.sort((a, b) => free(b) - free(a));
+  const due = list().filter((g) => !g.parent && isChance(g, now)).filter((g) => {
+    const last = g.alerted.okazja;
+    return !last || now - last.at > 45 * DAY4 || g.level >= 2 && last.level < 2;
+  }).sort((a, b) => b.mom - a.mom), again = new Set(due.filter((g) => g.alerted.okazja).map((g) => g.id));
+  for (const g of due) g.alerted.okazja = { level: g.level, at: now };
+  if (quiet || !due.length) return;
+  const wanted = due.filter((g) => settings.upcoming || !(g.soon || g.rel > now));
   for (const g of wanted.slice(0, 6)) if (!g.pl && !g.ai) g.ai = await describe(g, tagList(g).slice(0, 8), gemini) ?? void 0;
-  const made = due.map((g) => ({ id: `${g.id}-${now}`, game: g.id, name: g.name, img: g.img, at: now, level: g.level, before: Boolean(g.soon || g.rel > now), why: g.why, text: summary(g), players: g.players ?? null, n: g.n, fit: g.fit, rb: short(g.rb), start: quiet || void 0 }));
-  db.alerts = [...made, ...db.alerts].slice(0, 400);
-  if (quiet) return;
-  for (const g of wanted.slice(0, 4)) {
-    const before = g.soon || g.rel > now, facts2 = [...g.why.slice(0, 2), ...before ? [] : [g.n >= 10 ? `${g.pos}% na plus` : "", since(g.rel, now)].filter(Boolean)].join(", ");
-    notify({ title: `${free(g) ? "Okazja na Roblox" : before ? "Przed premierą" : TITLES[g.level]}: ${g.name}`, body: cut(`${g.fit >= 55 ? `${shout(g.rb)} ` : ""}${facts2[0].toUpperCase()}${facts2.slice(1)}. ${summary(g)}`, 340), game: g.id, url: `https://store.steampowered.com/app/${g.id}/`, level: g.level });
-  }
+  db.alerts = [...wanted.map((g) => ({ id: `${g.id}-${now}`, game: g.id, name: g.name, img: g.img, at: now, level: g.level, before: Boolean(g.soon || g.rel > now), why: proof(g, now), text: summary(g), fit: g.fit, rb: short(g.rb) })), ...db.alerts].slice(0, 300);
+  for (const g of wanted.slice(0, 4)) notify({ title: `${again.has(g.id) ? "Przyspiesza" : "Okazja na Roblox"}: ${g.name}`, body: cut(`${shout(g.rb)} ${proof(g, now).join(", ").replace(/^./, (c) => c.toUpperCase())}. ${summary(g)}`, 340), game: g.id, url: `https://store.steampowered.com/app/${g.id}/`, level: 2 });
   const rest = wanted.slice(4);
-  if (rest.length) notify({ title: `Jeszcze ${rest.length} ${plural(rest.length, "gra się wybija", "gry się wybijają", "gier się wybija")}`, body: cut(rest.map((g) => g.name).join(", "), 300), game: 0, url: "", level: 1 });
-  if (wanted.length) log("Alerty:", wanted.map((g) => `${g.name} (${LEVELS[g.level]})`).join(", "));
+  if (rest.length) notify({ title: `Jeszcze ${rest.length} ${plural(rest.length, "okazja", "okazje", "okazji")} na Roblox`, body: cut(rest.map((g) => g.name).join(", "), 300), game: 0, url: "", level: 1 });
+  log("Okazje:", wanted.map((g) => g.name).join(", "));
+}
+function proof(g, now) {
+  const before = g.soon || g.rel > now, facts2 = g.why?.length ? g.why.slice(0, 2) : [before ? g.demoPlayers ? `${g.demoPlayers} osób w demo` : "" : `${g.players} osób gra teraz`];
+  return [...facts2, before ? `premiera ${new Date(g.rel).toLocaleDateString("pl-PL", { day: "numeric", month: "long", timeZone: "Europe/Warsaw" })}` : since(g.rel, now), !before && g.n >= 10 ? `${g.pos}% na plus` : ""].filter(Boolean);
+}
+function tellOutside(now) {
+  for (const item of outside.list) {
+    const own = db.out[item.key];
+    if (!own || own.told || item.steam || outside.list.some((other) => other !== item && other.name.toLowerCase() === item.name.toLowerCase() && db.out[other.key]?.told) || !worth(item, own, now) || !own.rb || own.rb.status === "zajete") continue;
+    own.told = true;
+    const why = [`${item.rank}. miejsce wśród popularnych na ${item.from}`];
+    db.alerts.unshift({ id: `${item.key}-${now}`, game: 0, url: item.url, name: item.name, img: item.img, at: now, level: 1, out: item.from, why, text: cut(clean(item.desc), 260), fit: own.fit, rb: short(own.rb) });
+    if (settings.outside) notify({ title: `Okazja spoza Steama: ${item.name}`, body: cut(`${shout(own.rb)} ${why[0]}. ${clean(item.desc)}`, 330), game: 0, url: item.url, level: 1 });
+  }
 }
 async function checkOutside(now) {
   const first = !Object.keys(db.out).length;
@@ -8287,15 +8306,9 @@ async function checkOutside(now) {
   db.outside = { ...outside };
   for (const item of outside.list) {
     const seen = db.out[item.key];
-    db.out[item.key] = { at: now, first: seen?.first ?? now, told: seen?.told ?? first };
-    if (item.steam || db.out[item.key].told || item.rank > 10) continue;
-    db.out[item.key].told = true;
-    const own = db.out[item.key];
-    Object.assign(own, fit({ name: item.name, desc: item.desc }, db.tags));
-    db.alerts.unshift({ fit: own.fit, id: `${item.key}-${now}`, game: 0, url: item.url, name: item.name, img: item.img, at: now, level: 1, out: item.from, why: [`${item.rank}. miejsce wśród popularnych na ${item.from}`], text: cut(clean(item.desc), 260) });
-    if (settings.outside && (!settings.roblox_only || own.fit >= 44)) notify({ title: `Poza Steamem: ${item.name}`, body: cut(`${item.rank}. miejsce wśród popularnych na ${item.from}. ${clean(item.desc)}`, 330), game: 0, url: item.url, level: 1 });
+    db.out[item.key] = { ...seen, at: now, first: seen?.first ?? now, told: seen?.told ?? first };
   }
-  for (const [key, value] of Object.entries(db.out)) if (now - value.at > 60 * DAY3) delete db.out[key];
+  for (const [key, value] of Object.entries(db.out)) if (now - value.at > 60 * DAY4) delete db.out[key];
 }
 async function run(quick = false) {
   if (scan.busy) return false;
@@ -8303,16 +8316,16 @@ async function run(quick = false) {
   Object.assign(scan, { busy: true, step: "Czytam listy Steama", error: "" });
   net.failed = 0;
   try {
-    if (now - db.tagsAt > 7 * DAY3) {
+    if (now - db.tagsAt > 7 * DAY4) {
       db.tags = await tagNames().catch(() => db.tags);
       db.tagsAt = now;
     }
     const { lists, released } = await readLists(quick);
     const ids = /* @__PURE__ */ new Set();
     for (const part of [...Object.values(lists), released]) for (const item of part) ids.add(item.id);
-    for (const g of list()) if (quick ? g.level > 0 || g.r24 >= 8 || now - g.rel < 3 * DAY3 : g.level > 0 || (g.players ?? 0) >= 40) ids.add(g.id);
+    for (const g of list()) if (quick ? g.level > 0 || g.r24 >= 8 || now - g.rel < 3 * DAY4 : g.level > 0 || (g.players ?? 0) >= 40) ids.add(g.id);
     if (quick) {
-      for (const g of list()) if (!(g.level > 0 || g.r24 >= 8 || now - g.rel < 3 * DAY3)) ids.delete(g.id);
+      for (const g of list()) if (!(g.level > 0 || g.r24 >= 8 || now - g.rel < 3 * DAY4)) ids.delete(g.id);
     }
     scan.step = "Czytam karty gier";
     const names = new Map([...Object.values(lists), released].flat().map((item) => [item.id, item.name])), found = await cards([...ids]);
@@ -8323,9 +8336,9 @@ async function run(quick = false) {
     });
     if (lists.wish) {
       for (const g of list()) if (g.wish) {
-        g.w = (g.w ?? []).filter(([time]) => now - time < 9 * DAY3);
+        g.w = (g.w ?? []).filter(([time]) => now - time < 9 * DAY4);
         if (!g.w.length || now - g.w.at(-1)[0] > 20 * HOUR2) g.w.push([now, g.wish]);
-        const week = g.w.find(([time]) => now - time > 2 * DAY3);
+        const week = g.w.find(([time]) => now - time > 2 * DAY4);
         g.wishBefore = week?.[1];
       }
     }
@@ -8382,7 +8395,9 @@ async function run(quick = false) {
     }
     await scout(list(), outside.list, db.out, now, quick);
     if (charts.rising.length) db.rising = charts.rising;
-    await raiseAlerts(now, start2);
+    await raiseAlerts(now, start2 || !db.rules2);
+    db.rules2 = true;
+    tellOutside(now);
     db.started ||= now;
     db.quickAt = now;
     if (!quick) db.at = scan.at = now;
@@ -8403,27 +8418,26 @@ async function run(quick = false) {
 }
 function tidy(now) {
   for (const g of list()) {
-    const recent = g.h.filter(([time]) => now - time < 8 * DAY3), older = g.h.filter(([time]) => now - time >= 8 * DAY3), best = /* @__PURE__ */ new Map();
+    const recent = g.h.filter(([time]) => now - time < 8 * DAY4), older = g.h.filter(([time]) => now - time >= 8 * DAY4), best = /* @__PURE__ */ new Map();
     for (const point of older) {
-      const day = Math.floor(point[0] / DAY3);
+      const day = Math.floor(point[0] / DAY4);
       if (!best.has(day) || best.get(day)[1] < point[1]) best.set(day, point);
     }
     g.h = [...[...best.values()].slice(-120), ...thin(recent, now)];
     const idle = !g.level && !g.top && !g.wish && !(g.players >= 40), age = now - Math.max(g.rel || 0, g.first);
-    if (idle && age > 75 * DAY3 && !g.alerted.gra && !g.alerted.przed) delete db.games[g.id];
+    if (idle && age > 75 * DAY4 && !g.alerted.gra && !g.alerted.przed) delete db.games[g.id];
   }
 }
 function thin(points, now) {
   let last = 0;
   return points.filter(([time]) => {
-    if (now - time < DAY3 || time - last >= 50 * 6e4) {
+    if (now - time < DAY4 || time - last >= 50 * 6e4) {
       last = time;
       return true;
     }
     return false;
   });
 }
-var lively = (g, now) => g.soon || g.rel > now ? g.level > 0 || g.demoPlayers >= 40 || g.wish <= 40 : g.level > 0 || now - g.rel < 50 * DAY3 && (g.players >= 150 || g.r24 >= 12);
 var brief = (g) => ({
   id: g.id,
   name: g.name,
@@ -8434,6 +8448,7 @@ var brief = (g) => ({
   tags: tagList(g).slice(0, 5),
   rel: g.rel,
   soon: Boolean(g.soon || g.rel > Date.now()),
+  exact: g.exact !== false,
   players: g.players ?? null,
   was: null,
   grow: g.grow ?? null,
@@ -8457,26 +8472,21 @@ var brief = (g) => ({
   demo24: g.demo24 ?? 0
 });
 function overview() {
-  const now = Date.now(), all = list().filter((g) => !g.parent), out = (g) => g.soon || g.rel > now;
-  const hot = all.filter((g) => g.level && !out(g)).sort((a, b) => b.mom - a.mom), upcoming = all.filter((g) => out(g) && (g.level || g.wish <= 30 || g.demoPlayers >= 100)).sort((a, b) => b.level - a.level || b.mom - a.mom);
-  const base = all.filter((g) => !out(g) && now - g.rel < 60 * DAY3), strong = base.filter((g) => g.level || g.players >= 300 || g.r24 >= 20), ids = new Set(hot.map((g) => g.id));
-  const order = { wolne: 0, start: 0, uwaga: 1, zajete: 2 }, chance = (g) => (g.fit / 100) ** 2 * Math.sqrt((g.mom ?? 0) + 15) * (g.rb.status === "wolne" ? 1.15 : 1);
-  const chances = all.filter((g) => g.fit >= 55 && g.rb && lively(g, now)).sort((a, b) => order[a.rb.status] - order[b.rb.status] || chance(b) - chance(a)).slice(0, 60);
+  const now = Date.now(), all = list().filter((g) => !g.parent), out = (g) => g.soon || g.rel > now, recent = (g) => out(g) ? g.exact && g.rel : now - g.rel < 30 * DAY4;
+  const score = (g) => (g.fit / 100) ** 2 * Math.sqrt((g.mom ?? 0) + 15) * (g.rb.status === "wolne" ? 1.2 : 1), chances = all.filter((g) => isChance(g, now)).sort((a, b) => score(b) - score(a)).slice(0, 20);
+  const pool = all.filter((g) => !out(g) && now - g.rel < 60 * DAY4), rising = all.filter((g) => recent(g) && g.fit >= 50 && (g.level || g.players >= 300 || g.r24 >= 15 || g.demoPlayers >= 100)), open = new Map(rising.filter((g) => g.rb?.status !== "zajete").map((g) => [g.id, [g.name, g.img]]));
   return {
     chances: chances.map(brief),
-    rising: db.rising ?? [],
     now,
     scan: { ...scan },
     started: db.started,
-    hot: hot.slice(0, 60).map(brief),
-    upcoming: upcoming.slice(0, 40).map(brief),
-    steady: all.filter((g) => !out(g) && !ids.has(g.id) && g.players >= 300 && now - g.rel < 120 * DAY3).sort((a, b) => b.players - a.players).slice(0, 25).map(brief),
-    themes: themes([...strong, ...upcoming.filter((g) => g.level)], base, db.tags),
-    pool: base.length,
-    outside: outside.list.filter((item) => !item.steam).slice(0, 26).map((item) => ({ ...item, fit: db.out[item.key]?.fit ?? null, rb: short(db.out[item.key]?.rb) })),
-    outsideNote: outside.itch ? "itch.io nie wpuszcza serwerów, więc tych gier tu nie ma." : "",
-    alerts: db.alerts.slice(0, 80),
-    names: Object.fromEntries(strong.concat(upcoming, chances).map((g) => [g.id, [g.name, g.img]]))
+    watched: all.filter((g) => g.fit >= 60 && recent(g)).length,
+    themes: themes(rising, pool, db.tags).map((theme) => ({ ...theme, games: theme.games.filter((id) => open.has(id)) })),
+    pool: pool.length,
+    names: Object.fromEntries([...open, ...chances.map((g) => [g.id, [g.name, g.img]])]),
+    rising: db.rising ?? [],
+    outside: outside.list.filter((item) => !item.steam && worth(item, db.out[item.key], now) && db.out[item.key].rb && db.out[item.key].rb.status !== "zajete").filter((item, index, all2) => all2.findIndex((other) => other.name.toLowerCase() === item.name.toLowerCase()) === index).slice(0, 6).map((item) => ({ ...item, rb: short(db.out[item.key].rb) })),
+    alerts: db.alerts.filter((item) => !item.start).slice(0, 60)
   };
 }
 async function details(id) {
@@ -8491,9 +8501,9 @@ async function details(id) {
       log("Wykres", error);
     }
   }
-  return { ...brief(g), by: g.by, desc: clean(g.desc), pl: g.pl, ai: g.ai ?? null, roblox: g.rb ? { at: g.rb.at, status: g.rb.status, list: g.rb.list, q: g.rb.q } : null, allTags: tagList(g), peak: g.peak ?? null, h: g.h.map(([time, count]) => [time, count]), daily: g.daily ?? [], alerts: db.alerts.filter((item) => item.game === id).slice(0, 10) };
+  return { ...brief(g), by: g.by, desc: clean(g.desc), pl: g.pl, ai: g.ai ?? null, roblox: g.rb ? { at: g.rb.at, peak: g.rb.peak, status: g.rb.status, list: g.rb.list, q: g.rb.q } : null, allTags: tagList(g), peak: g.peak ?? null, h: g.h.map(([time, count]) => [time, count]), daily: g.daily ?? [], alerts: db.alerts.filter((item) => item.game === id).slice(0, 10) };
 }
-var starters = () => list().filter((g) => g.level && !g.parent && !(g.soon || g.rel > Date.now())).sort((a, b) => b.mom - a.mom).slice(0, 5);
+var starters = () => list().filter((g) => !g.parent && isChance(g)).sort((a, b) => b.mom - a.mom).slice(0, 5);
 
 // src/orders.mjs
 import fs3 from "node:fs";
@@ -8526,7 +8536,7 @@ function readOrders() {
     else if (order.typ === "pilnuj" && Number.isInteger(order.game)) settings.watch = [.../* @__PURE__ */ new Set([order.game, ...settings.watch])].slice(0, 30);
     else if (order.typ === "nie-pilnuj") settings.watch = settings.watch.filter((id) => id !== order.game);
     else if (order.typ === "ustaw") {
-      for (const name of ["only_strong", "upcoming", "outside", "roblox_only"]) if (typeof order[name] === "boolean") settings[name] = order[name];
+      for (const name of ["upcoming", "outside"]) if (typeof order[name] === "boolean") settings[name] = order[name];
     }
   }
   if (orders.length) log(`Polecenia z telefonu: ${orders.length}.`);
@@ -8539,7 +8549,7 @@ function greet() {
   for (const device of settings.devices.filter((item) => item.hello)) {
     delete device.hello;
     const top = starters().slice(0, 3).map((g) => g.name).join(", ");
-    notify({ title: "Powiadomienia działają", body: `${top ? `Teraz najmocniej: ${top}. ` : ""}Dam znać, gdy ruszy następna gra.`, game: 0, url: "", level: 1, tag: "test" }, device.id);
+    notify({ title: "Powiadomienia działają", body: `${top ? `Najlepsze okazje teraz: ${top}. ` : ""}Dam znać, gdy pojawi się następna.`, game: 0, url: "", level: 1, tag: "test" }, device.id);
   }
 }
 
@@ -8559,7 +8569,7 @@ async function check2() {
   fs4.rmSync(SITE2, { recursive: true, force: true });
   fs4.cpSync("docs", SITE2, { recursive: true });
   fs4.mkdirSync(path3.join(SITE2, "gra"), { recursive: true });
-  const view = overview(), ids = new Set([...view.chances, ...view.hot, ...view.upcoming, ...view.steady].map((g) => g.id).concat(view.themes.flatMap((t) => t.games), view.alerts.map((a) => a.game), settings.watch).filter(Boolean));
+  const view = overview(), ids = new Set(view.chances.map((g) => g.id).concat(view.themes.flatMap((t) => t.games), view.alerts.map((a) => a.game), settings.watch).filter(Boolean));
   await each([...ids], 4, async (id) => {
     const card = await details(id);
     if (card) fs4.writeFileSync(path3.join(SITE2, "gra", `${id}.json`), JSON.stringify(card));
@@ -8571,7 +8581,7 @@ async function check2() {
   }
   keep();
   pack();
-  log(`Strona: ${view.hot.length} gier w ruchu, ${view.upcoming.length} przed premierą, ${ids.size} kart. ${scan.error}`);
+  log(`Strona: ${view.chances.length} okazji, ${ids.size} kart. ${scan.error}`);
 }
 await (process.argv[2] === "wyslij" ? sendAll() : check2());
 process.exit(0);

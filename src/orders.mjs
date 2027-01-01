@@ -23,7 +23,7 @@ export function readOrders() {
     else if (order.typ === "pomysl-usun") settings.ideas = settings.ideas.filter(idea => idea.id !== order.idea);
     else if (order.typ === "pilnuj" && Number.isInteger(order.game)) settings.watch = [...new Set([order.game, ...settings.watch])].slice(0, 30);
     else if (order.typ === "nie-pilnuj") settings.watch = settings.watch.filter(id => id !== order.game);
-    else if (order.typ === "ustaw") for (const name of ["only_strong", "upcoming", "outside", "roblox_only"]) if (typeof order[name] === "boolean") settings[name] = order[name];
+    else if (order.typ === "ustaw") for (const name of ["upcoming", "outside"]) if (typeof order[name] === "boolean") settings[name] = order[name];
   }
   if (orders.length) log(`Polecenia z telefonu: ${orders.length}.`);
 }
@@ -33,6 +33,6 @@ export function greet() {
   for (const device of settings.devices.filter(item => item.hello)) {
     delete device.hello;
     const top = starters().slice(0, 3).map(g => g.name).join(", ");
-    notify({ title: "Powiadomienia działają", body: `${top ? `Teraz najmocniej: ${top}. ` : ""}Dam znać, gdy ruszy następna gra.`, game: 0, url: "", level: 1, tag: "test" }, device.id);
+    notify({ title: "Powiadomienia działają", body: `${top ? `Najlepsze okazje teraz: ${top}. ` : ""}Dam znać, gdy pojawi się następna.`, game: 0, url: "", level: 1, tag: "test" }, device.id);
   }
 }

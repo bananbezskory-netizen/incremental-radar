@@ -68,7 +68,7 @@ h3{font:700 19px/1.15 Anybody,sans-serif;font-stretch:84%}
 /* sytuacja na Robloksie */
 .rb{display:flex;align-items:baseline;gap:8px;font-weight:650;font-size:15.5px;margin:9px 0 3px;line-height:1.3}
 .rb::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:var(--c);transform:translateY(1px)}
-.rb.wolne{--c:var(--ok)}.rb.start{--c:var(--l1)}.rb.uwaga{--c:var(--l2)}.rb.zajete{--c:var(--old)}
+.rb.wolne{--c:var(--ok)}.rb.start{--c:var(--l1)}.rb.zajete{--c:var(--old)}
 .rb.zajete::before{border-radius:2px}
 .fits{font-size:15px;color:var(--soft)}
 .picks{display:flex;gap:8px;margin:14px 0 2px;flex-wrap:wrap}
@@ -135,7 +135,7 @@ table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:4
 code{font:600 15px Instrument,sans-serif;background:var(--lift);padding:3px 7px;border-radius:4px;user-select:all;overflow-wrap:anywhere}
 
 nav{position:fixed;inset:auto 0 0;background:var(--lift);border-top:1px solid var(--line);padding:0 6px env(safe-area-inset-bottom);z-index:5}
-nav div{display:grid;grid-template-columns:repeat(5,1fr);max-width:760px;margin:0 auto}
+nav div{display:grid;grid-template-columns:repeat(4,1fr);max-width:760px;margin:0 auto}
 nav button{background:none;border:0;min-height:58px;font-size:12.5px;font-weight:550;color:var(--soft);display:grid;justify-items:center;align-content:center;gap:5px;padding:4px 0}
 nav svg{width:24px;height:20px;fill:currentColor}
 nav button[aria-current]{color:var(--ink)}nav button[aria-current] svg{fill:var(--l2)}
@@ -173,7 +173,7 @@ function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ?
 function release(g) {
   if (!g.rel) return "premiera bez daty";
   const days = Math.round((midnight(Date.now()) - midnight(g.rel)) / 86400000);
-  return g.soon ? `premiera ${date(g.rel)}` : days <= 0 ? "premiera dzisiaj" : days === 1 ? "premiera wczoraj" : days < 60 ? `${days} dni po premierze` : `premiera ${date(g.rel)}`;
+  return g.soon ? g.exact ? `premiera ${date(g.rel)}` : "premiera bez dokładnej daty" : days <= 0 ? "premiera dzisiaj" : days === 1 ? "premiera wczoraj" : days < 60 ? `${days} dni po premierze` : `premiera ${date(g.rel)}`;
 }
 const LEVEL = ["Bez sygnału", "Wczesny sygnał", "Wybija się", "Eksplozja"];
 const level = g => el(`span.level.lv${g.level}`, {}, LEVEL[g.level]);
@@ -225,80 +225,44 @@ function pile(g) {
 const art = g => g.img ? el("img.art", { src: g.img, alt: "", loading: "lazy", decoding: "async", onerror: event => { event.target.style.visibility = "hidden"; } }) : el("div.art");
 /** Im więcej graczy, tym szersze cyfry. */
 const wide = n => `font-stretch:${Math.round(Math.min(140, Math.max(70, 70 + (Math.log10(Math.max(n, 100)) - 2) * 32)))}%`;
-const ROBLOX = { wolne: () => "Wolne na Robloksie", start: b => b.playing < 5 ? "Są kopie na Robloksie, ale nikt w nie nie gra" : `Są próby na Robloksie, najlepsza ma ${people(b.playing)}`, uwaga: b => `Podobna gra na Robloksie ma ${people(b.playing)}`, zajete: b => `Zajęte na Robloksie: ${people(b.playing)}` };
+const ROBLOX = { wolne: () => "Wolne na Robloksie", start: b => b.playing < 5 ? "Są kopie na Robloksie, ale nikt w nie nie gra" : `Są próby na Robloksie, największa ma ${people(b.playing)}`, zajete: b => b.playing > 500 ? `Zajęte na Robloksie: ${people(b.playing)}` : "Zajęte na Robloksie: ostatnio ponad 500 graczy" };
 const people = n => `${num(n)} ${plural(n, "gracza", "graczy", "graczy")}`;
 const roblox = b => b ? el(`div.rb.${b.status}`, {}, el("span", {}, ROBLOX[b.status](b))) : null;
 const suits = n => n >= 75 ? "Świetnie pasuje na Roblox" : n >= 55 ? "Pasuje na Roblox" : n >= 40 ? "Średnio pasuje na Roblox" : "Słabo pasuje na Roblox";
 const open = id => () => { location.hash = `g=${id}`; };
 
-function hotGame(g, first) {
-  const head = [el("div.name", {}, g.name), level(g)], count = g.soon ? g.demo : g.players;
-  return el(`button.game${first ? ".first" : ""}`, { onclick: open(g.id) },
-    first ? [art(g), ...head] : el("div.row", {}, art(g), el("div", {}, head)),
-    count ? el("div.play", {}, el("b", { style: wide(count) }, num(count)), g.soon ? `${plural(count, "gracz", "graczy", "graczy")} w demo` : `${plural(count, "gracz", "graczy", "graczy")} teraz`, g.grow >= 1.25 ? el("span.grew", {}, `${g.grow.toFixed(1).replace(".", ",")} raza więcej niż wczoraj`) : null) : null,
-    g.soon ? null : pile(g),
-    el("div.why", {}, [...g.why.filter(text => !/gracz\S* (teraz|w demo)$/.test(text)), g.n >= 10 && !g.soon ? `${g.pos}% na plus` : "", release(g)].filter(Boolean).join(", ")),
-    el("div.text", {}, g.text), g.fit >= 55 ? roblox(g.rb) : null);
-}
 /** Okazja: najpierw sytuacja na Robloksie, potem dowód ze Steama. */
 function chance(g, first) {
   const count = g.soon ? g.demo : g.players, proof = [count ? `${num(count)} ${plural(count, "gracz", "graczy", "graczy")} ${g.soon ? "w demo" : "na Steamie"}` : "", !g.soon && g.r24 ? `${num(g.r24)} ${plural(g.r24, "nowa recenzja", "nowe recenzje", "nowych recenzji")} dziś` : "", g.wish && g.soon ? `${g.wish}. na listach życzeń` : "", release(g)].filter(Boolean).join(", ");
   return el(`button.game${first ? ".first" : ""}`, { onclick: open(g.id) }, first ? [art(g), el("div.name", {}, g.name), roblox(g.rb)] : el("div.row", {}, art(g), el("div", {}, el("div.name", {}, g.name), roblox(g.rb))),
     el("div.why", { style: "margin-top:10px" }, proof), g.good.length ? el("div.fits", {}, `Pasuje, bo: ${g.good.slice(0, 3).join(", ")}.`) : null, el("div.text", {}, g.text));
 }
-const line = (g, value, unit, note) => el("button.line", { onclick: open(g.id) }, art(g), el("span", {}, el("strong", {}, g.name), el("small", {}, note)), value === null ? el("span") : el("span.num", {}, num(value), el("small", {}, unit)));
 
-let all = false, steam = "teraz";
 const views = {
   okazje(d) {
-    const free = d.chances.filter(g => ["wolne", "start"].includes(g.rb.status)), taken = d.chances.filter(g => !["wolne", "start"].includes(g.rb.status)), shown = all ? free : free.slice(0, 12);
+    const n = d.chances.length;
     return [
-      el("div.pad", {}, el("h1", {}, free.length ? `${free.length} ${plural(free.length, "okazja", "okazje", "okazji")} na Roblox` : "Teraz wszystko jest zajęte"), el("p.lead", {}, "Gry ze Steama, które pasują na Roblox i nabierają rozpędu, a nikt nie zrobił tam jeszcze mocnej wersji.")),
+      el("div.pad", {}, el("h1", {}, n ? `${n} ${plural(n, "okazja", "okazje", "okazji")} na Roblox` : d.started ? "Teraz nie ma dobrej okazji" : "Pierwsze sprawdzenie trwa"), el("p.lead", {}, n ? "Gry, które są teraz na topie i nie mają na Robloksie podobnej z ponad 500 graczami." : `Pilnuję ${num(d.watched || 0)} świeżych gier, które pasują na Roblox. Gdy któraś wskoczy na top, dostaniesz powiadomienie.`)),
       ownIdeas(),
-      el("div", { style: "margin-top:18px" }, shown.map((g, i) => chance(g, i === 0))),
-      free.length > shown.length ? el("div.pad", {}, el("button.do.plain", { onclick: () => { all = true; draw(); } }, `Pokaż jeszcze ${free.length - shown.length}`)) : null,
-      taken.length ? [el("div.pad", {}, el("h2", {}, "Ktoś już to zrobił"), el("p.note", { style: "margin-bottom:12px" }, "Dobre jako dowód, że taki typ gry działa na Robloksie. Liczba to gracze największej podobnej gry.")), taken.map(g => line(g, g.rb.playing, "graczy", g.rb.name))] : null,
-    ];
-  },
-  steam(d) { return [el("div.pad", {}, el("div.picks", { role: "group", "aria-label": "Która lista" }, [["teraz", "Wybijają się"], ["wkrotce", "Przed premierą"]].map(([id, name]) => el("button", { "aria-pressed": steam === id ? "true" : "false", onclick: () => { steam = id; draw(); } }, name)))), ...lists[steam](d)]; },
-  motywy: d => lists.motywy(d), alerty: d => lists.alerty(d),
-};
-const lists = {
-  teraz(d) {
-    const n = d.hot.length, scale = d.hot.some(g => g.r24 > 160);
-    return [
-      el("div.pad", {}, el("h1", {}, n ? `${n} ${plural(n, "gra się wybija", "gry się wybijają", "gier się wybija")}` : d.started ? "Teraz nic się nie wybija" : "Pierwsze sprawdzenie trwa"),
-        el("p.lead", {}, n ? `Kwadrat to nowa recenzja z ostatnich 24 godzin, kolorowe przyszły w ostatnie 3 godziny.${scale ? " Przy bardzo dużych grach jeden kwadrat to kilka recenzji." : ""}` : d.started ? `Pilnuję ${num(d.pool)} incrementali z ostatnich dwóch miesięcy. Gdy któryś ruszy, wyślę powiadomienie.` : "Za kilka minut pojawią się tu gry ze Steama.")),
-      el("div", { style: "margin-top:14px" }, d.hot.map((g, i) => hotGame(g, i === 0))),
-      d.steady.length ? [el("div.pad", {}, el("h2", {}, "Wciąż mocne"), el("p.note", { style: "margin-bottom:12px" }, "Wybiły się wcześniej i nadal mają najwięcej graczy.")), d.steady.map(g => line(g, g.players, "graczy", [release(g), g.n ? `${g.pos}% na plus` : ""].filter(Boolean).join(", ")))] : null,
-    ];
-  },
-  wkrotce(d) {
-    const strong = d.upcoming.filter(g => g.level), rest = d.upcoming.filter(g => !g.level);
-    return [
-      el("div.pad", {}, el("h1", {}, "Zanim wyjdą"), el("p.lead", {}, "Gry przed premierą, które już zbierają graczy w demach albo są wysoko na listach życzeń Steama.")),
-      el("div", { style: "margin-top:14px" }, strong.filter(g => g.demo >= 300).map((g, i) => hotGame(g, i === 0))),
-      el("div.pad", {}, el("h2", {}, "Najbardziej wyczekiwane"), el("p.note", { style: "margin-bottom:12px" }, "Kolejność wśród incrementali podaje Steam.")),
-      [...strong.filter(g => !(g.demo >= 300)), ...rest].sort((a, b) => (a.wish || 999) - (b.wish || 999)).map(g => line(g, g.wish || null, "miejsce", [release(g), g.demo >= 10 ? `${num(g.demo)} ${plural(g.demo, "gracz", "graczy", "graczy")} w demo` : ""].filter(Boolean).join(", "))),
+      el("div", { style: "margin-top:18px" }, d.chances.map((g, i) => chance(g, i === 0))),
+      d.outside.length ? [el("div.pad", {}, el("h2", {}, "Nowe poza Steamem"), el("p.note", { style: "margin-bottom:12px" }, "Małe gry w przeglądarce, które dopiero zyskują popularność. Często pojawiają się tu wcześniej niż na Steamie.")), d.outside.map(o => el("a.line.wide", { href: o.url, target: "_blank", rel: "noopener noreferrer" }, art(o), el("span", {}, el("strong", {}, o.name), el("small", {}, `${o.rank}. miejsce na ${o.from}`), roblox(o.rb), el("span.text", {}, o.desc))))] : null,
     ];
   },
   motywy(d) {
     return [
-      el("div.pad", {}, el("h1", {}, "Co łączy te gry"), el("p.lead", {}, `Motywy częstsze wśród gier, które się wybijają, niż wśród wszystkich ${num(d.pool)} nowych incrementali. Kreska pokazuje zwykły poziom.`)),
+      el("div.pad", {}, el("h1", {}, "Co teraz chwyta"), el("p.lead", {}, `Motywy częstsze wśród gier, które idą w górę, niż wśród ${num(d.pool)} nowych gier tego typu. Kreska pokazuje zwykły poziom. Obrazki to gry wolne na Robloksie.`)),
       el("div", { style: "margin-top:20px" }, d.themes.length ? d.themes.map(t => el("section.theme", {}, el("h3", {}, t.name), el("p", {}, `${t.count} z ${t.of} gier, czyli ${t.here}%. Zwykle ${t.base}%.`),
         el("div.meter", { role: "img", "aria-label": `${t.here} procent, zwykle ${t.base} procent` }, el("i", { style: `width:${t.here}%` }), el("u", { style: `left:${t.base}%` })),
-        el("div.strip", {}, t.games.map(id => d.names[id] ? el("button", { onclick: open(id) }, art({ img: d.names[id][1] }), d.names[id][0]) : null)))) : el("p.load", {}, "Za mało gier w ruchu, żeby coś porównać.")),
+        !t.games.length ? null : el("div.strip", {}, t.games.map(id => d.names[id] ? el("button", { onclick: open(id) }, art({ img: d.names[id][1] }), d.names[id][0]) : null)))) : el("p.load", {}, "Za mało gier w ruchu, żeby coś porównać.")),
       d.rising?.length ? el("div.pad", {}, el("h2", {}, "Nowe gry, które rosną na Robloksie"), el("p.note", { style: "margin-bottom:10px" }, "Lista Robloksa: gry z ostatnich 4 tygodni, którym najszybciej przybywa graczy."), d.rising.slice(0, 12).map(r => el("a.clone", { href: `https://www.roblox.com/games/${r.place}`, target: "_blank", rel: "noopener noreferrer" }, r.img ? el("img", { src: r.img, alt: "", loading: "lazy" }) : el("i"), el("strong", {}, r.name), el("b", {}, num(r.playing))))) : null,
-      el("div.pad", {}, el("h2", {}, "Poza Steamem"), el("p.note", { style: "margin-bottom:12px" }, `Darmowe gry w przeglądarce, które mogą później trafić na Steam. ${d.outsideNote}`)),
-      d.outside.map(o => el("a.line.wide", { href: o.url, target: "_blank", rel: "noopener noreferrer" }, art(o), el("span", {}, el("strong", {}, o.name), el("small", {}, `${o.rank}. miejsce na ${o.from}`), o.fit >= 44 ? roblox(o.rb) : null, el("span.text", {}, o.desc)))),
     ];
   },
   alerty(d) {
-    const out = [el("div.pad", {}, el("h1", {}, "Alerty"), el("p.lead", {}, d.alerts.some(a => !a.start) ? "Każda gra zgłasza się raz na każdym poziomie, więc nie dostaniesz dwa razy tego samego." : "Gry z pierwszego sprawdzenia są tu bez powiadomienia. Następne przyjdą już na telefon."))];
+    const out = [el("div.pad", {}, el("h1", {}, "Alerty"), el("p.lead", {}, d.alerts.length ? "Gra zgłasza się, gdy staje się okazją, i drugi raz tylko wtedy, gdy mocno przyspieszy." : "Jeszcze nic nie wysłałem. Pierwszy alert przyjdzie, gdy pojawi się nowa okazja."))];
     let day = "";
     for (const a of d.alerts) {
       if (dayName(a.at) !== day) out.push(el("div.day", {}, day = dayName(a.at)));
-      const inside = [art(a), el("span", {}, el("span.when", {}, `${time(a.at)}${a.start ? ", pierwsze sprawdzenie" : ""}`), el("strong", {}, a.name), el("span", { style: "display:block;margin:4px 0" }, a.out ? "Poza Steamem" : a.before ? `Przed premierą: ${LEVEL[a.level].toLowerCase()}` : level(a)), a.fit >= 55 ? roblox(a.rb) : null, el("small", {}, a.why.join(", ")), el("span.text", {}, a.text))];
+      const inside = [art(a), el("span", {}, el("span.when", {}, time(a.at)), el("strong", {}, a.name), a.rb && ROBLOX[a.rb.status] ? roblox(a.rb) : null, el("small", {}, a.why.join(", ")), el("span.text", {}, a.text))];
       out.push(a.game ? el("button.line.wide", { onclick: open(a.game) }, inside) : el("a.line.wide", { href: a.url, target: "_blank", rel: "noopener noreferrer" }, inside));
     }
     return out;
@@ -359,7 +323,8 @@ function gameView(g) {
     el("div", { style: "max-width:760px" }, art(g)),
     el("div.pad", {}, el("h1", { style: "font-size:clamp(29px,8.4vw,44px);margin-top:18px" }, g.name), g.level ? level(g) : null,
       g.why.length ? el("p.body", {}, `${g.why.join(", ")}.`.replace(/^./, c => c.toUpperCase())) : null,
-      el("div.facts", {}, g.soon ? [fact(g.demo === null ? null : num(g.demo), "graczy w demo teraz"), fact(g.wish ? `${g.wish}.` : null, "miejsce na listach życzeń")] : [fact(g.players === null ? null : num(g.players), "graczy teraz"), fact(num(g.r24), "recenzji w 24 h"), fact(num(g.n), `recenzji, ${g.pos}% na plus`), fact(g.peak > g.players ? num(g.peak) : null, "najwięcej graczy, odkąd patrzę")], fact(g.price ? `${g.price}${g.off ? ` (-${g.off}%)` : ""}` : null, "cena"), fact(g.rel ? new Date(g.rel).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" }) : null, "premiera")),
+      el("div.facts", {}, g.soon ? [fact(g.demo === null ? null : num(g.demo), "graczy w demo teraz"), fact(g.wish ? `${g.wish}.` : null, "miejsce na listach życzeń")] : [fact(g.players === null ? null : num(g.players), "graczy teraz"), fact(num(g.r24), "recenzji w 24 h"), fact(num(g.n), `recenzji, ${g.pos}% na plus`), fact(g.peak > g.players ? num(g.peak) : null, "najwięcej graczy, odkąd patrzę")], fact(g.price ? `${g.price}${g.off ? ` (-${g.off}%)` : ""}` : null, "cena"), fact(g.rel && g.exact ? new Date(g.rel).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" }) : null, "premiera")),
+      !g.soon && g.r24 ? [pile(g), el("p.note", {}, `Kwadrat to ${g.r24 > 160 ? "kilka nowych recenzji" : "nowa recenzja"} z ostatnich 24 godzin, kolorowe przyszły w ostatnie 3 godziny.`)] : null,
       g.fit >= 40 || g.roblox ? [el("h2", {}, "Na Robloksie"), g.roblox ? roblox(g.rb) : null, el("p.body", {}, `${suits(g.fit)}${g.good.length ? `: ${g.good.join(", ")}` : ""}.${g.bad.length ? ` Przeszkadza: ${g.bad.join(", ")}.` : ""}`),
         g.roblox?.list.length ? [el("p.note", { style: "margin:12px 0 8px" }, `Podobne gry i liczba osób, które grają teraz. Sprawdzone ${ago(g.roblox.at)}.`), g.roblox.list.map(clone)] : g.roblox ? el("p.note", { style: "margin-top:6px" }, "Wyszukiwarka Robloksa nie pokazała niczego podobnego.") : null,
         el("div.acts", {}, key ? (config?.watch ?? []).some(w => w.id === g.id) ? sender("Przestań pilnować", { typ: "nie-pilnuj", game: g.id }, { look: "a.do.plain" }) : sender("Chcę to zrobić, pilnuj", { typ: "pilnuj", game: g.id }, { sent: () => toast("Po naciśnięciu „Create” będę co godzinę sprawdzać, czy ktoś nie robi tego samego.") }) : null, el("a.do.plain", { href: `https://www.roblox.com/discover/?Keyword=${encodeURIComponent(g.roblox?.q || g.name)}`, target: "_blank", rel: "noopener noreferrer" }, "Szukaj na Robloksie")),
@@ -432,10 +397,8 @@ function settingsView() {
     el("div.pad", {}, el("h1", {}, "Ustawienia")), pushBar(), saveBar(),
     el("div.pad", {},
       el("h2", {}, "Co wysyłać"),
-      toggle(c, "Tylko gry na Roblox", "Pomija gry, których nie da się sensownie zrobić na Robloksie, na przykład 2D albo działające na pulpicie.", "roblox_only"),
-      toggle(c, "Tylko mocne sygnały", "Mniej wiadomości, ale przychodzą później. Wyjątek: gra świetnie pasuje na Roblox i nikt nie ma tam mocnej wersji. Taka przychodzi od razu.", "only_strong"),
-      toggle(c, "Gry przed premierą", "Gdy demo zbiera tłum albo gra wskakuje na czoło list życzeń.", "upcoming"),
-      toggle(c, "Gry spoza Steama", "Nowości popularne na itch.io i IncrementalDB. Przychodzą niezależnie od siły sygnału.", "outside"),
+      toggle(c, "Gry przed premierą", "Gdy demo zbiera tłum albo gra wskakuje do pierwszej dziesiątki list życzeń. Tu masz najwięcej czasu na zrobienie swojej wersji.", "upcoming"),
+      toggle(c, "Gry spoza Steama", "Nowości z pierwszej dziesiątki na itch.io i IncrementalDB.", "outside"),
       el("h2", {}, "Urządzenia"),
       c.devices.length ? c.devices.map(d => el("div.set", {}, el("div", {}, `${d.name}${d.id === mine ? " (to urządzenie)" : d.old ? " (stara ikona)" : ""}`, el("small", {}, d.ok ? `Ostatnia wiadomość ${ago(d.ok)}` : `Dodane ${date(d.added)}`)), el("span", { style: "display:flex;gap:16px" }, sender("Wyślij próbne", { typ: "probne", device: d.id }, { look: "a.back" }), sender("Usuń", { typ: "usun", device: d.id }, { look: "a.back", sent: () => { if (d.id === mine) { memory.drop("ir-urzadzenie"); memory.drop("ir-zgoda"); } } })))) : el("p.note", {}, "Żadne urządzenie nie dostaje jeszcze powiadomień."),
       el("h2", {}, "Streszczenia po polsku"),
@@ -446,8 +409,8 @@ function settingsView() {
 
 /* ---------- całość ---------- */
 
-const ICONS = { okazje: "M12 0a7 7 0 0 0-4 12.700V15h8v-2.300A7 7 0 0 0 12 0zM8.500 16.500h7V18h-7zM10 19h4v1h-4z", steam: "M0 15h4v4H0zM6 10h4v9H6zM12 6h4v13h-4zM18 0h4v19h-4z", motywy: "M1 1h8v8H1zM15 1h8v8h-8zM1 11h8v8H1zM15 11h8v8h-8zM10 4h4v3h-4zM10 13h4v3h-4z", alerty: "M12 0c-4 0-6 3-6 6.5V12l-3 3v1.5h18V15l-3-3V6.500C18 3 16 0 12 0zM9.500 17.500h5a2.500 2.500 0 0 1-5 0z", ustawienia: "M1 3h10v3H1zM17 3h6v3h-6zM12 1h4v7h-4zM1 14h4v3H1zM11 14h12v3H11zM6 12h4v7H6z" };
-const NAMES = { okazje: "Okazje", steam: "Steam", motywy: "Motywy", alerty: "Alerty", ustawienia: "Ustawienia" };
+const ICONS = { okazje: "M12 0a7 7 0 0 0-4 12.700V15h8v-2.300A7 7 0 0 0 12 0zM8.500 16.500h7V18h-7zM10 19h4v1h-4z", motywy: "M1 1h8v8H1zM15 1h8v8h-8zM1 11h8v8H1zM15 11h8v8h-8zM10 4h4v3h-4zM10 13h4v3h-4z", alerty: "M12 0c-4 0-6 3-6 6.5V12l-3 3v1.5h18V15l-3-3V6.500C18 3 16 0 12 0zM9.500 17.500h5a2.500 2.500 0 0 1-5 0z", ustawienia: "M1 3h10v3H1zM17 3h6v3h-6zM12 1h4v7h-4zM1 14h4v3H1zM11 14h12v3H11zM6 12h4v7H6z" };
+const NAMES = { okazje: "Okazje", motywy: "Motywy", alerty: "Alerty", ustawienia: "Ustawienia" };
 let data = null, game = null, offline = false, drawn = "";
 const route = () => { const hash = location.hash.slice(1), id = /^g=(\d+)$/.exec(hash)?.[1]; return id ? { view: "gra", id: Number(id) } : { view: NAMES[hash] ? hash : "okazje" }; };
 

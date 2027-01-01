@@ -67,6 +67,7 @@ export async function cards(ids) {
       found.set(item.appid, {
         id: item.appid, name: item.name ?? "", desc, pl: polish(desc), by: item.basic_info?.developers?.[0]?.name ?? "",
         tags: item.tagids ?? [], rel: (item.release?.steam_release_date ?? 0) * 1000, soon: Boolean(item.is_coming_soon || item.release?.is_coming_soon),
+        exact: !(item.is_coming_soon || item.release?.is_coming_soon) || item.release?.coming_soon_display === "date_full",
         n: reviews.review_count ?? 0, pos: reviews.percent_positive ?? 0, img: image(item.assets, "header"),
         price: item.is_free ? "za darmo" : price?.formatted_final_price ?? "", off: price?.discount_pct ?? 0,
         demo: item.related_items?.demo_appid?.[0] ?? 0, parent: item.related_items?.parent_appid ?? 0, kind: item.type ?? 0,

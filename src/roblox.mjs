@@ -142,13 +142,23 @@ export async function readCharts() {
   Object.assign(charts, { list: [...all.values()], rising: (answer.sorts.find(sort => sort.sortId === "up-and-coming")?.games ?? []).filter(item => !item.isSponsored).slice(0, 20).map(item => ({ id: item.universeId, place: item.rootPlaceId, name: item.name.trim(), playing: item.playerCount ?? 0 })), at: Date.now() });
   await icons(charts.rising);
 }
-/** wolne: nikt w nic takiego nie gra. start: są próby, ale bez większej publiczności. uwaga: podobna gra ma już tłum. zajete: ten sam pomysł ma co najmniej 300 graczy. */
-export function verdict(found) {
-  const same = Math.max(-1, ...found.filter(item => item.near === 2).map(item => item.playing)), similar = Math.max(0, ...found.filter(item => item.near === 1).map(item => item.playing));
-  return same >= 300 ? "zajete" : similar >= 500 ? "uwaga" : same >= 0 || similar >= 30 ? "start" : "wolne";
+/** Podobna gra z większą liczbą graczy oznacza, że pomysł jest zajęty. Liczy się najwyższy wynik z dwóch tygodni, bo w nocy gra mniej osób. */
+export const TAKEN = 500;
+/** wolne: nikt w nic podobnego nie gra. start: są próby, najwyżej 500 graczy. zajete: któraś podobna gra ma lub niedawno miała więcej. */
+export function verdict(list, peak = 0) {
+  const top = Math.max(peak, ...list.map(item => item.playing), 0);
+  return top > TAKEN ? "zajete" : top >= 30 || list.some(item => item.near === 2) ? "start" : "wolne";
 }
-/** Gra, którą warto wymienić z nazwy: przy „zajete” ten sam pomysł, poza tym po prostu największa. */
-export const rival = rb => { const pool = rb?.status === "zajete" ? rb.list.filter(item => item.near === 2) : rb?.list ?? []; return [...pool].sort((a, b) => b.playing - a.playing)[0] ?? null; };
+/** Przelicza zapisany wynik według obecnych zasad, także ten sprzed zmiany progu. */
+export function settle(rb) {
+  if (!rb) return rb;
+  const now = Date.now(), recent = (rb.h ?? []).filter(([time]) => now - time < 14 * DAY);
+  rb.peak = Math.max(0, ...recent.map(([, top]) => top), ...rb.list.map(item => item.playing));
+  rb.status = verdict(rb.list, rb.peak);
+  return rb;
+}
+/** Największa podobna gra, tę wymieniam z nazwy. */
+export const rival = rb => [...(rb?.list ?? [])].sort((a, b) => b.playing - a.playing)[0] ?? null;
 /**
  * Sprawdza pomysł. Zwykle pyta o jedną frazę (za każdym razem inną) i dokłada znalezione gry do poprzednich, a przy nowym alercie o wszystkie naraz.
  * Gracze i wizyty znanych już gier odświeżają się zawsze.
@@ -167,6 +177,7 @@ export async function check(name, text, before = null, now = Date.now(), thoroug
   }).filter(item => item.near).sort((a, b) => b.near - a.near || b.playing - a.playing || (b.visits ?? 0) - (a.visits ?? 0));
   const list = [...found.filter(item => item.near === 2).slice(0, 7), ...found.filter(item => item.near === 1).slice(0, 5)];
   await icons(list);
-  return { at: answers ? now : before.at, turn: thorough ? asked.length : turn + (answers ? 1 : 0), status: verdict(list), list, q: asked[0], known: [...new Set([...(before?.known ?? []), ...found.filter(item => item.near === 2).map(item => item.id)])].slice(-200) };
+  const h = [...(before?.h ?? []).filter(([time]) => now - time < 14 * DAY), [now, Math.max(0, ...list.map(item => item.playing))]].slice(-200), peak = Math.max(...h.map(([, top]) => top));
+  return { at: answers ? now : before.at, turn: thorough ? asked.length : turn + (answers ? 1 : 0), status: verdict(list, peak), peak, h, list, q: asked[0], known: [...new Set([...(before?.known ?? []), ...found.filter(item => item.near === 2).map(item => item.id)])].slice(-200) };
 }
 export const checkMany = (jobs, width = 3) => each(jobs, width, job => job());

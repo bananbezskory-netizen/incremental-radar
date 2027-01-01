@@ -1,7 +1,7 @@
 import { lock, ready, unlock } from "./secret.mjs";
 import { load, log, save } from "./store.mjs";
 
-const defaults = { vapid: null, only_strong: false, upcoming: true, outside: false, roblox_only: true, ideas: [], watch: [], devices: [], done: [] };
+const defaults = { vapid: null, upcoming: true, outside: false, ideas: [], watch: [], devices: [], done: [] };
 function read() {
   const saved = load("prywatne.json", null);
   if (!ready || !saved) return {};

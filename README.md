@@ -6,7 +6,7 @@ Strona: https://bananbezskory-netizen.github.io/incremental-radar/
 
 ## Jak działa
 
-GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut (GitHub nie gwarantuje godzin, przerwy bywają dłuższe). Program czyta publiczne dane Steama (liczba graczy, nowe recenzje, rankingi, dema), ocenia gry, publikuje stronę i wysyła powiadomienia na telefon. Raz na godzinę przegląda wszystkie nowe gry, pomiędzy tym tylko nowości i gry już w ruchu.
+`.github/workflows/radar.yml` działa mniej więcej co 15 minut: każde sprawdzenie zamawia następne, a środowisko `przerwa` odlicza 13 minut. Program czyta publiczne dane Steama (liczba graczy, nowe recenzje, rankingi, dema), ocenia gry, publikuje stronę i wysyła powiadomienia na telefon. Raz na godzinę przegląda wszystkie nowe gry, pomiędzy tym tylko nowości i gry już w ruchu.
 
 | Sygnał | Kiedy |
 | --- | --- |
@@ -20,12 +20,14 @@ GitHub uruchamia `.github/workflows/radar.yml` mniej więcej co 15 minut (GitHub
 
 Każda gra dostaje ocenę 0–100, czy da się ją zrobić na Robloksie (tagi ze Steama i temat). Dla gier z oceną od 50 program szuka podobnych w publicznej wyszukiwarce Robloksa i zapisuje ich graczy, wizyty i datę powstania.
 
-| Wynik | Znaczenie |
-| --- | --- |
-| Wolne | nie ma podobnej gry z co najmniej 30 graczami |
-| Są próby | ten sam pomysł ma mniej niż 300 graczy |
-| Podobna gra | gra tylko podobna ma co najmniej 500 graczy |
-| Zajęte | ten sam pomysł ma co najmniej 300 graczy |
+Okazja to gra, która spełnia wszystko naraz:
+
+- ma ocenę co najmniej 60,
+- wyszła najwyżej 30 dni temu albo ma podaną dokładną datę premiery,
+- jest teraz na topie: działa sygnał z tabeli wyżej, ma 1000 graczy, albo przed premierą 150 graczy w demie lub miejsce w pierwszej dziesiątce list życzeń,
+- żadna podobna gra na Robloksie nie miała w ostatnich 14 dniach ponad 500 graczy.
+
+Zasady są w `src/rules.mjs` (`timely`), a próg 500 graczy w `src/roblox.mjs` (`TAKEN`).
 
 Własne pomysły i gry oznaczone „Chcę to zrobić” są sprawdzane co godzinę, a o nowych podobnych grach przychodzi powiadomienie.
 
